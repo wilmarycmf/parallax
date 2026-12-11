@@ -1,64 +1,38 @@
-# PARALLAX — The Human–Machine Perception Lab
+# PARALLAX — Image Difference Detector
 
-An interactive single-page, browser-local educational application for introductory computer vision students. Compare human visual change detection with a deterministic computer vision pipeline and inspect intermediate images. No accounts, no backend, and no server-side image processing.
+A simple browser-local visual change detector for introductory computer vision students. Compare two aligned images, detect changed areas and see the OpenCV processing stages without writing code. No account or processing server. All image processing runs on the device.
 
-**Author:** Wilmary Montiel · CAI 2840 — Computer Vision
+Live site: https://parallax-onjf.netlify.app/ (upload-first revision requires live deployment verification).
 
-- [Public source repository](https://github.com/wilmarycmf/parallax)
-- [Verified browser run and artifacts](https://github.com/wilmarycmf/parallax/actions/runs/48895681929)
-- Netlify: deployment pending due to access restriction. The repository is configured for Netlify integration.
+## How to use
 
-## Run locally / deploy
+1. Upload an original image.
+2. Upload a changed image with the same original dimensions and viewpoint.
+3. Select **Detect differences**. Blue bounding boxes show candidate changed areas; the result reports the count and computation time.
 
-```sh
-npm install
-npm run build
-python3 -m http.server 8000 --directory dist
-```
-
-Open http://localhost:8000. The build bundles the pinned OpenCV.js 4.10.0 WebAssembly distribution from `@techstark/opencv-js` in the same origin as the app. No CDN is required at runtime. For Netlify, import this repository, use build command `npm run build` and publish directory `dist` (already configured in `netlify.toml`). The [verified workflow](https://github.com/wilmarycmf/parallax/actions/runs/48895681929) also provides a complete prebuilt-site ZIP as an artifact.
+Choose **Try working example** to load and immediately compare a synthetic image pair. The optional Detection settings and processing steps section contains the adjustable threshold, RGB difference map, Gaussian-filtered difference and binary mask. Use Export result to download an annotated PNG. Save locally and Restore saved result use IndexedDB; Delete saved result removes the saved comparison. Processing dimensions are capped at 800 pixels on the longest side, preserving aspect ratio. User images are never transmitted to a server.
 
 ## Course techniques
 
-All four techniques live in `app.js`, function `analyze`:
-
+All four techniques are implemented in `app.js`, function `analyze`:
 - Lab 01 / Group A: `cv.absdiff`, `cv.split`, `cv.max` compute maximum absolute RGB channel difference.
-- Lab 08 / Group A: `cv.GaussianBlur` reduces isolated noise (3 × 3).
-- Lab 02 / Group A: `cv.threshold` produces a binary mask (default 28).
-- Lab 05 / Group B: `cv.findContours`, `cv.contourArea`, `cv.boundingRect` localize changes (minimum contour area 18 square pixels).
+- Lab 08 / Group A: `cv.GaussianBlur` smooths isolated noise (3 × 3 kernel).
+- Lab 02 / Group A: `cv.threshold` creates a binary mask (default 28).
+- Lab 05 / Group B: `cv.findContours`, `cv.contourArea`, `cv.boundingRect` localize candidate changes (minimum contour area 18).
+Every allocated Mat and MatVector is released in a finally block. Canvas displays images. `sw.js` caches the local assets for offline reopening after a successful initial visit.
 
-Allocated Mat and MatVector objects are deleted in a finally block. Canvas displays images and intermediate stages. `sw.js` caches local assets including OpenCV.js for offline reopening after initial successful installation. IndexedDB stores game scores and explicitly saved results locally. No user images are transmitted.
+## Evaluation
 
-## Use
+The How it works section runs 30 deterministic synthetic pairs (60 images) with known expected bounding boxes using default parameters, separate from the interactive threshold. A one-to-one match requires intersection-over-union ≥ 0.30. An exact pair has no extra or missing detections. The benchmark displays results and two concrete failure cases. Preliminary native OpenCV validation on browser-generated input images returned 24/30 exact pairs, 20 true detections, 7 false alarms, 5 missed changes (74.1% precision, 80.0% recall). This native reference is not verification of the updated browser revision; inspect the actual deployed benchmark and GitHub Actions report.
 
-Choose a challenge, click changed locations and analyze. Blue rectangles show machine detections. Adjust the threshold to repeat analysis, or upload two aligned PNG/JPEG images of equal dimensions (maximum processing dimension 800 px). Export the annotated PNG, or save and restore a result in IndexedDB.
+## Build and publish
 
-## Evaluation — measured in Chromium
+Run `npm install` and `npm run build` to create `dist/`. The pinned npm dependency @techstark/opencv-js 4.10.0-release.1 contains the real OpenCV.js WebAssembly runtime. The build copies it into the static site; no CDN or fallback detector runs at page load. For local serving, run `python3 -m http.server 8000 --directory dist`, then open localhost:8000. Netlify imports this repository and uses `netlify.toml` to run the build and publish `dist/`.
 
-30 deterministic synthetic image pairs (60 images) with known bounding boxes, five pairs in each of six categories. Predictions match unused ground-truth regions at intersection-over-union ≥ 0.30. An exact pair has no missing or extra detections.
+Run `npx playwright install chromium` and `npm run verify` for isolated Chromium acceptance checks. GitHub Actions runs those tests and uploads the real benchmark JSON, screenshots and verification report. Tests check WASM instantiation, benchmark controls, working example, custom uploads, threshold, IndexedDB save/restore/delete, PNG export, offline reload, and a fresh 390px mobile viewport. A pending or failed workflow is not a pass.
 
-| Metric | Measured result |
-| --- | ---: |
-| Exact pairs | 24/30 (80%) |
-| True detections | 20 |
-| False detections | 7 |
-| Missed detections | 5 |
-| Precision | 74.1% |
-| Recall | 80.0% |
-| Unchanged controls | 5/5 |
-| Mean algorithm compute time | 1.66 ms (not total page or startup latency) |
+## Limits, responsibility and sources
 
-Case 5: an eight-level RGB change fell below the threshold; no region was detected. Case 24: global brightness changes yielded a region with insufficient overlap with the intended anomaly. The app displays both failure examples.
+Aligned inputs are required; perspective, shadows, compression or tiny changes can cause errors. The benchmark uses synthetic shapes, not a representative set of real photographs. Do not use this educational application to authenticate evidence or make medical or safety decisions. Images remain in memory or in the browser's storage only when explicitly saved.
 
-Synthetic data do not establish generalization to photos. This is not a cognitive assessment, authenticity detector, or safety-critical monitoring system. Alignment, lighting and noise can mislead. User-supplied images stay in the browser; local browser storage is not a backup.
-
-## Automated browser verification
-
-GitHub Actions run [#3](https://github.com/wilmarycmf/parallax/actions/runs/48895681929) successfully installed the pinned distribution, built the application and executed `verify.cjs` in Chromium. It confirmed real WebAssembly instantiation, all 30 pairs, gameplay, uploads, threshold controls, IndexedDB save/restore, PNG export, offline reload, and narrow-screen overflow testing. The workflow provides `browser-evidence` (measured JSON, screenshot and PNG export) and `parallax-built-site` (complete build). The live Netlify deployment and a physical phone test are not yet verified.
-
-Reproduce: `npm install && npm run build && npx playwright install chromium && npm run verify`.
-
-## Credits and responsible use
-
-Original synthetic artwork generated by app.js. No external dataset or trained model. Course: CAI 2840 Labs 01, 02, 05, 08; Ernesto Lee, *The Browser Is the Computer*. [OpenCV.js documentation](https://docs.opencv.org/4.10.0/); [pinned npm distribution](https://www.npmjs.com/package/@techstark/opencv-js) (Apache-2.0). ChatGPT assisted implementation, debugging and evaluation. Student should inspect, test and document their own technical change, as required by the assignment.
-
+Original synthetic artwork generated in app.js; no external dataset or trained model. CAI 2840 Labs 01, 02, 05, 08; Ernesto Lee, The Browser Is the Computer. OpenCV.js: https://docs.opencv.org/4.10.0/; npm distribution https://www.npmjs.com/package/@techstark/opencv-js (Apache-2.0); MDN Canvas, IndexedDB and Service Worker documentation. ChatGPT assisted implementation, evaluation, documentation and refinement of the upload-first user experience.

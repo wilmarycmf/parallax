@@ -35,69 +35,112 @@ function makeCase(id){let a=canvas(),b=canvas(),r=rng(id+99),type=['Color shift'
  paint(a,false);paint(b,true);if(type!=='No change'){let s=slots[target];truth.push({x:s.x,y:s.y,w:s.w+(type==='Position shift'?17:0),h:s.h});}return {id,type,a,b,truth};}
 function pixels(c){return c.getContext('2d').getImageData(0,0,c.width,c.height);}
 
-const $=id=>document.getElementById(id);let id=0,current,marks=[],start,finished=false,timer,customA,customB,humanResult=null;
-const uploadVersion={A:0,B:0};
-function resetUploads(){customA=customB=null;uploadVersion.A++;uploadVersion.B++;$('uploadA').value=$('uploadB').value='';}
-function setMarkControls(enabled){$('clear').disabled=$('none').disabled=!enabled;}
-function show(dest,src,regions=[],points=[]){dest.width=src.width;dest.height=src.height;let g=dest.getContext('2d');g.drawImage(src,0,0);g.lineWidth=4;g.strokeStyle='#57b8ff';for(const r of regions){g.strokeRect(r.x-2,r.y-2,r.w+4,r.h+4);}for(const p of points){g.beginPath();g.arc(p.x,p.y,9,0,Math.PI*2);g.lineWidth=5;g.strokeStyle='#111827';g.stroke();g.lineWidth=2;g.strokeStyle='#ffffff';g.stroke();}}
-function metric(label,value){return `<div><small>${label}</small><strong>${value}</strong></div>`;}
-function round(){$('pipeline').replaceChildren();resetUploads();current=makeCase(id);marks=[];humanResult=null;finished=false;setMarkControls(true);start=performance.now();show($('a'),current.a);show($('b'),current.b);$('round').textContent=`Challenge ${id+1} / 30`; $('arenaResult').textContent='Mark changes on the observation. No hints until you finish.';$('timer').textContent='0.0 s';clearInterval(timer);timer=setInterval(()=>{if(!finished)$('timer').textContent=((performance.now()-start)/1000).toFixed(1)+' s';},100);}
-$('prev').onclick=()=>{id=(id+29)%30;round();};$('next').onclick=()=>{id=(id+1)%30;round();};$('clear').onclick=()=>{if(!finished){marks=[];show($('b'),current.b,[],marks);}};$('b').onclick=e=>{if(finished||!current.truth)return;let r=e.currentTarget.getBoundingClientRect();marks.push({x:(e.clientX-r.left)*current.b.width/r.width,y:(e.clientY-r.top)*current.b.height/r.height});show($('b'),current.b,[],marks);};
-function analyzeCurrent(){
- const r=analyze(pixels(current.a),pixels(current.b),{threshold:Number($('threshold').value)});
- show($('b'),current.b,r.regions,marks);
- if(current.truth&&humanResult){const s=score(r.regions,current.truth),{hits,seconds,exact}=humanResult;
-  $('arenaResult').innerHTML=metric('Human hits',`${hits}/${current.truth.length}`)+metric('Human false marks',marks.length-hits)+metric('Human time',seconds.toFixed(2)+' s')+metric('Machine hits',`${s.tp}/${current.truth.length}`)+metric('Machine false alarms',s.fp)+metric('Machine compute time',r.ms.toFixed(1)+' ms')+metric('Exact result',exact===s.exact?'Tie':exact?'Human':'Machine');
-  stages($('pipeline'),r);return s;
- }
- $('arenaResult').innerHTML=metric('Detected regions',r.regions.length)+metric('Compute time',r.ms.toFixed(1)+' ms');stages($('pipeline'),r);
- return null;
+const $=id=>document.getElementById(id);
+let current={a:null,b:null},lastResult=null,ready=false;
+const versions={A:0,B:0};
+function show(dest,src,regions=[]){
+ dest.width=src.width;dest.height=src.height;const g=dest.getContext('2d');g.drawImage(src,0,0);g.lineWidth=4;g.strokeStyle='#57b8ff';
+ for(const r of regions){g.strokeRect(r.x-2,r.y-2,r.w+4,r.h+4);}
 }
-function finish(){if(finished)return;if(current.truth){let used=new Set(),hits=0;for(const p of marks){let i=current.truth.findIndex((g,i)=>!used.has(i)&&p.x>=g.x&&p.x<=g.x+g.w&&p.y>=g.y&&p.y<=g.y+g.h);if(i>=0){used.add(i);hits++;}}humanResult={hits,seconds:(performance.now()-start)/1000,exact:hits===current.truth.length&&hits===marks.length};}const s=analyzeCurrent();finished=true;if(s)save({challenge:id,hits:humanResult.hits,seconds:humanResult.seconds,machine:s,at:Date.now()});}
-
-$('run').onclick=()=>{try{finish();}catch(e){finished=false;$('arenaResult').textContent=e.message;}};$('none').onclick=()=>{if(finished||!current.truth)return;marks=[];$('run').click();};
-function stages(el,r){el.replaceChildren();for(let [name,values] of [['RGB difference',r.diff],['Gaussian filtered',r.filtered],['Binary mask',r.mask]]){let f=document.createElement('figure'),cap=document.createElement('figcaption'),c=canvas(r.w,r.h),g=c.getContext('2d'),d=g.createImageData(r.w,r.h);cap.textContent=name;for(let i=0;i<values.length;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=values[i];d.data[i*4+3]=255;}g.putImageData(d,0,0);f.append(cap,c);el.append(f);}}
+function metric(label,value){return `<div><small>${label}</small><strong>${value}</strong></div>`;}
+function stages(el,r){
+ el.replaceChildren();
+ for(const [name,values] of [['RGB difference',r.diff],['Gaussian filtered',r.filtered],['Binary mask',r.mask]]){
+  const f=document.createElement('figure'),cap=document.createElement('figcaption'),c=canvas(r.w,r.h),g=c.getContext('2d'),d=g.createImageData(r.w,r.h);
+  cap.textContent=name;for(let i=0;i<values.length;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=values[i];d.data[i*4+3]=255;}g.putImageData(d,0,0);f.append(cap,c);el.append(f);
+ }
+}
+function setPreview(key,source){
+ const c=$(key.toLowerCase()),empty=$('empty'+key);c.hidden=!source;empty.hidden=!!source;
+ if(source)show(c,source);
+}
+function clearResult(message){
+ lastResult=null;$('pipeline').replaceChildren();$('arenaResult').textContent=message;
+ $('export').disabled=true;$('saveLocal').disabled=true;
+}
+function syncInputs(){
+ setPreview('A',current.a);setPreview('B',current.b);
+ const both=current.a&&current.b;
+ const identical=both&&current.a.sourceWidth===current.b.sourceWidth&&current.a.sourceHeight===current.b.sourceHeight;
+ $('run').disabled=!ready||!identical;
+ clearResult(!both?'Choose both images, or load the working example.':!identical?'Choose images with identical original dimensions.':'Images ready. Select Detect differences.');
+}
+function resetUploads(){versions.A++;versions.B++;$('uploadA').value=$('uploadB').value='';}
+function loadExample(index=0){
+ resetUploads();const c=makeCase(index);for(const image of [c.a,c.b]){image.sourceWidth=image.width;image.sourceHeight=image.height;}
+ current={a:c.a,b:c.b};$('uploadStatus').textContent='Synthetic example loaded.';syncInputs();
+}
 async function load(file){
  if(!file)throw Error('Choose an image file.');
  const decoded=await createImageBitmap(file);
- try {const width=decoded.width,height=decoded.height,scale=Math.min(1,800/Math.max(width,height)),c=canvas(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));c.sourceWidth=width;c.sourceHeight=height;c.getContext('2d').drawImage(decoded,0,0,c.width,c.height);return c;}
- finally {decoded.close();}
+ try {
+  const w=decoded.width,h=decoded.height,scale=Math.min(1,800/Math.max(w,h)),c=canvas(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+  c.sourceWidth=w;c.sourceHeight=h;c.getContext('2d').drawImage(decoded,0,0,c.width,c.height);return c;
+ }finally{decoded.close();}
 }
 for(const key of ['A','B'])$('upload'+key).onchange=async e=>{
- const version=++uploadVersion[key];
- if(key==='A')customA=null;else customB=null;
- try{
-  const c=await load(e.target.files[0]);if(version!==uploadVersion[key])return;
-  if(key==='A')customA=c;else customB=c;
-  if(customA&&customB){
-   if(customA.sourceWidth!==customB.sourceWidth||customA.sourceHeight!==customB.sourceHeight)throw Error('Choose two images with identical dimensions.');
-   current={a:customA,b:customB,truth:null};$('pipeline').replaceChildren();marks=[];humanResult=null;finished=false;setMarkControls(false);show($('a'),current.a);show($('b'),current.b);$('round').textContent='Custom images';$('arenaResult').textContent='Ready to analyze. Custom images have no known answer key.';clearInterval(timer);$('timer').textContent='Custom analysis';
-  }else $('arenaResult').textContent='Choose the other image to begin a custom comparison.';
- }catch(e){if(version===uploadVersion[key])$('arenaResult').textContent=e.message||'Unable to read image.';}
+ const version=++versions[key],k=key.toLowerCase();current[k]=null;syncInputs();
+ try{const c=await load(e.target.files[0]);if(version!==versions[key])return;current[k]=c;syncInputs();$('uploadStatus').textContent=(current.a&&current.b)?'Both images selected.':'Choose the other image.';}
+ catch(err){if(version===versions[key])$('uploadStatus').textContent=err.message||'Unable to read image.';}
 };
-
-function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Observed failure cases</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===4),failures.find(f=>f.c.id===23),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);pair.append(a,b);let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.id===4?'The eight-level RGB shift is below the default threshold.':c.type==='Position shift'?'A translated shape produces separate changed edges or a poorly overlapping bounding box.':c.type==='Degraded image'?'Image degradation creates pixel changes unrelated to the intended anomaly.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
-function save(record){try{let req=indexedDB.open('parallax',1);req.onupgradeneeded=()=>req.result.createObjectStore('scores',{autoIncrement:true});req.onsuccess=()=>{let db=req.result;let tx=db.transaction('scores','readwrite');tx.objectStore('scores').add(record);tx.oncomplete=()=>db.close();};}catch{}}
-
-function resultDB(mode,action){return new Promise((resolve,reject)=>{const q=indexedDB.open('parallax-results',1);q.onupgradeneeded=()=>q.result.createObjectStore('results');q.onerror=()=>reject(q.error);q.onsuccess=()=>{const db=q.result,tx=db.transaction('results',mode),store=tx.objectStore('results');let r=action(store);tx.oncomplete=()=>{db.close();resolve(r.result);};tx.onerror=()=>{db.close();reject(tx.error);};};});}
+function detect(){
+ if($('run').disabled)return;
+ try {
+  const r=analyze(pixels(current.a),pixels(current.b),{threshold:Number($('threshold').value)});
+  show($('b'),current.b,r.regions);lastResult=r;
+  $('arenaResult').innerHTML=metric('Detected regions',r.regions.length)+metric('Compute time',r.ms.toFixed(1)+' ms')+`<p class="result-explanation">${r.regions.length?'Blue boxes show candidate areas that changed.':'No regions met the selected threshold. Small or subtle changes may still be present.'}</p>`;
+  stages($('pipeline'),r);$('export').disabled=$('saveLocal').disabled=false;
+ }catch(e){clearResult(e.message);}
+}
+$('run').onclick=detect;
+$('example').onclick=()=>{loadExample();detect();};
+$('threshold').oninput=()=>{$('thresholdV').textContent=$('threshold').value;if(lastResult)detect();};
+$('export').onclick=()=>{if(!lastResult)return;const a=document.createElement('a');a.download='parallax-result.png';a.href=$('b').toDataURL('image/png');a.click();};
+function resultDB(mode,action){
+ return new Promise((resolve,reject)=>{
+  const q=indexedDB.open('parallax-results',1);q.onupgradeneeded=()=>q.result.createObjectStore('results');q.onerror=()=>reject(q.error);
+  q.onsuccess=()=>{const db=q.result,tx=db.transaction('results',mode),store=tx.objectStore('results'),r=action(store);
+   tx.oncomplete=()=>{db.close();resolve(r.result);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};
+  };
+ });
+}
 async function localAction(task){try{await task();}catch(e){$('storageStatus').textContent='Local storage unavailable: '+e.message;}}
-$('saveLocal').onclick=()=>localAction(async()=>{await resultDB('readwrite',s=>s.put({a:current.a.toDataURL(),b:current.b.toDataURL(),threshold:Number($('threshold').value)},'latest'));$('storageStatus').textContent='Saved locally. Reload and restore to compare again.';});
-$('restoreLocal').onclick=()=>localAction(async()=>{const item=await resultDB('readonly',s=>s.get('latest'));if(!item){$('storageStatus').textContent='No saved result.';return;}const decode=async url=>load(await(await fetch(url)).blob());const a=await decode(item.a),b=await decode(item.b);resetUploads();current={a,b,truth:null};marks=[];humanResult=null;finished=false;setMarkControls(false);clearInterval(timer);$('round').textContent='Saved images';$('timer').textContent='Local result';$('threshold').value=item.threshold;$('thresholdV').textContent=item.threshold;show($('a'),a);show($('b'),b);finish();$('storageStatus').textContent='Restored and analyzed locally.';});
+$('saveLocal').onclick=()=>localAction(async()=>{
+ if(!lastResult)return;
+ await resultDB('readwrite',s=>s.put({a:current.a.toDataURL(),b:current.b.toDataURL(),threshold:Number($('threshold').value)},'latest'));
+ $('storageStatus').textContent='Saved locally. Reload and restore to compare again.';
+});
+$('restoreLocal').onclick=()=>localAction(async()=>{
+ const item=await resultDB('readonly',s=>s.get('latest'));if(!item){$('storageStatus').textContent='No saved result.';return;}
+ const decode=async url=>load(await(await fetch(url)).blob()),a=await decode(item.a),b=await decode(item.b);
+ resetUploads();current={a,b};$('threshold').value=item.threshold;$('thresholdV').textContent=item.threshold;$('uploadStatus').textContent='Saved images restored.';syncInputs();detect();$('storageStatus').textContent='Restored and analyzed locally.';
+});
 $('deleteLocal').onclick=()=>localAction(async()=>{await resultDB('readwrite',s=>s.delete('latest'));$('storageStatus').textContent='Saved result deleted.';});
+function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Observed failure cases</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===4),failures.find(f=>f.c.id===23),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);pair.append(a,b);let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.id===4?'The eight-level RGB shift is below the default threshold.':c.type==='Position shift'?'A translated shape produces separate changed edges or a poorly overlapping bounding box.':c.type==='Degraded image'?'Image degradation creates pixel changes unrelated to the intended anomaly.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
+
 async function startApp(){
- const status=$('runtime');try{
+ const status=$('runtime');
+ try{
   if(typeof WebAssembly==='undefined')throw Error('WebAssembly is unavailable.');
-  let raw=window.cv;if(!raw)throw Error('OpenCV.js failed to load.');
-  if(raw.Mat)CV=raw;else CV=(await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('OpenCV initialization timed out.')),60000);const ready=module=>{if(!module?.Mat)return;clearTimeout(timer);resolve({module});};if(typeof raw.then==='function')raw.then(ready,e=>{clearTimeout(timer);reject(e);});else raw.onRuntimeInitialized=()=>ready(raw);})).module;
+  const raw=window.cv;if(!raw)throw Error('OpenCV.js failed to load.');
+  if(raw.Mat)CV=raw;
+  else CV=(await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('OpenCV initialization timed out.')),60000);
+   const done=module=>{if(!module?.Mat)return;clearTimeout(timer);resolve({module});};
+   if(typeof raw.then==='function')raw.then(done,e=>{clearTimeout(timer);reject(e);});
+   else raw.onRuntimeInitialized=()=>done(raw);
+  })).module;
   if(!CV.Mat||!CV.findContours)throw Error('OpenCV build missing required functions.');
   const probe=new CV.Mat();probe.delete();
-  const check=makeCase(0), checked=analyze(pixels(check.a),pixels(check.b));if(!checked.regions.length)throw Error('OpenCV smoke test did not detect a known change.');
-  status.textContent='OpenCV.js · WebAssembly runtime ready';
+  const example=makeCase(0),checked=analyze(pixels(example.a),pixels(example.b));
+  if(!checked.regions.length)throw Error('OpenCV smoke test did not detect a known change.');
+  ready=true;status.textContent='OpenCV.js · WebAssembly runtime ready';
   for(const el of document.querySelectorAll('button,input'))el.disabled=false;
-  $('evaluate').onclick=benchmark;round();benchmark();
-  $('threshold').oninput=()=>{$('thresholdV').textContent=$('threshold').value;if(finished){try{analyzeCurrent();}catch(e){$('arenaResult').textContent=e.message;}}};
-  $('export').onclick=()=>{let a=document.createElement('a');a.download='parallax-result.png';a.href=$('b').toDataURL('image/png');a.click();};
+  $('evaluate').onclick=benchmark;syncInputs();benchmark();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>console.warn(e));
- }catch(e){for(const el of document.querySelectorAll('button,input'))el.disabled=true;status.textContent='Unable to start OpenCV: '+e.message+' Reload after checking the library installation.';console.error(e);}
+ }catch(e){
+  ready=false;for(const el of document.querySelectorAll('button,input'))el.disabled=true;
+  status.textContent='Unable to start OpenCV: '+e.message+' Reload after checking the library installation.';console.error(e);
+ }
 }
 window.addEventListener('DOMContentLoaded',startApp);
