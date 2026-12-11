@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.npm-cache/
+browser-evaluation.json
+browser-screenshot.png
+browser-mobile.png
+test-export.png
+verification-report.json

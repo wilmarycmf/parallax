@@ -1,0 +1,3 @@
+const fs=require('node:fs');const path=require('node:path');
+fs.mkdirSync('dist',{recursive:true});for(const f of ['index.html','style.css','app.js','sw.js'])fs.copyFileSync(f,path.join('dist',f));const entry=require.resolve('@techstark/opencv-js');const runtime=fs.readFileSync(entry);if(runtime.length<1000000 || !runtime.includes(Buffer.from('WebAssembly')))throw new Error('Expected full OpenCV.js WebAssembly distribution');fs.writeFileSync('dist/opencv.js',runtime);
+for(const name of ['LICENSE','LICENSE.txt','NOTICE']){const source=path.join(path.dirname(entry),'..',name);if(fs.existsSync(source))fs.copyFileSync(source,path.join('dist','opencv-'+name));}

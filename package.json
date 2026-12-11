@@ -1,0 +1,15 @@
+{
+  "name": "parallax",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "verify": "node verify.cjs"
+  },
+  "dependencies": {
+    "@techstark/opencv-js": "4.10.0-release.1"
+  },
+  "devDependencies": {
+    "playwright": "1.51.1"
+  }
+}
