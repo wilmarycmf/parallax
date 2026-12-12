@@ -1,3 +1,4 @@
+
 name: Browser verification
 on: [push, workflow_dispatch]
 jobs:
@@ -21,7 +22,10 @@ jobs:
           path: |
             browser-evaluation.json
             browser-screenshot.png
+            benchmark-screenshot.png
             test-export.png
+            browser-mobile.png
+            verification-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: parallax-built-site
