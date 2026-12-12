@@ -54,7 +54,7 @@ Use screenshots at the same dimensions, viewport, zoom and UI state. Resized inp
 
 ## Credits and AI use
 
-Original website-style fixtures and demo were created for this project with scripted drawing; no external photograph or website screenshot is used in this revision. The current app does not include the former cat or sky sample or photographic benchmark. Course references: CAI 2840 Labs 01, 02, 05, 08 and Dr. Ernesto Lee's *The Browser Is the Computer*. OpenCV documentation: https://docs.opencv.org/4.10.0/ ; package: https://www.npmjs.com/package/@techstark/opencv-js (Apache-2.0 license copied into the build). ChatGPT assisted with implementation, debugging, controlled fixture generation, evaluation and documentation under the student's project direction.
+ChatGPT assisted with implementation, debugging, controlled fixture generation, evaluation and documentation under the student's project direction.
 
 ### Additional visible stress tests
 Two supplemental tests (not part of the 30-pair metrics) remove a 130 × 1 pixel gray divider and shift a screenshot horizontally by two pixels while changing one button. The first illustrates contour-area rejection of thin lines; the second illustrates false alerts due to misalignment. Unannotated before/after crops and actual blue detector output are rendered from the test inputs. The benchmark JSON includes separate `stressTests` results.
