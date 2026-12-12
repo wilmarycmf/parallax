@@ -2,15 +2,16 @@
 
 A one-page computer vision tool for Wilmary Montiel, a CAI 2840 student at Miami Dade College, and other introductory computer vision students. Looking at two images by eye can miss subtle differences; using a notebook involves changing inputs, running cells and inspecting output separately. Parallax combines these steps in one browser interface. No measured time savings or interviews are claimed.
 
-Existing site: https://parallax-onjf.netlify.app/ — verify the current deployment after publishing this revision.
+Live site: https://parallax-onjf.netlify.app/
 
 ## How to use
 
-1. Choose an original image and an updated image with the same dimensions and viewpoint, or select **Load sample images**.
-2. Select **Compare images** for your uploads. Blue boxes indicate candidate changes; the page reports region count and algorithm time.
-3. Drag the before/after slider to reveal either image. Uncheck **Highlight changes** to inspect unannotated images.
-4. Expand **Adjust sensitivity & see processing steps** to change the threshold and view the RGB difference, Gaussian-filtered difference and binary mask.
-5. **Download result** exports the annotated updated image as PNG. The **Saved comparison** section saves, restores or deletes the latest result on this device. Open **How it works** to see the benchmark and observed failures.
+1. Choose an original image and an updated image with the same dimensions and viewpoint, or select **Load night sky sample**.
+2. Select **Compare images** for your uploads. Enable **Highlight changes** to see blue boxes marking candidate changes; the page reports region count and algorithm time.
+3. Drag the before/after slider to reveal either image. Drag directly on the image or use the range control. Highlights are off initially.
+4. Open **How it works** to see the techniques, live benchmark and two observed failures.
+
+The page starts empty. The optional **Load night sky sample** button loads the two supplied photographs (`sample-original.webp` and `sample-updated.webp`) and compares them automatically. The edited version changes tonal contrast and includes a lower-right text panel. Its region count is not an accuracy score. The interface omits tuning, processing maps, export and persistent image storage; the fixed detector uses threshold 28. Uploads remain available if sample files fail to load.
 
 ## Computer vision techniques
 
@@ -18,14 +19,14 @@ All four operations perform real processing in `app.js`, function `analyze`:
 
 - Lab 01, Group A — `cv.absdiff`, `cv.split`, `cv.max`: maximum absolute RGB-channel difference, retaining color changes that grayscale may hide.
 - Lab 08, Group A — `cv.GaussianBlur`: 3 × 3 Gaussian filtering to reduce isolated noise.
-- Lab 02, Group A — `cv.threshold`: binary mask of filtered differences at or above the selected threshold (default 28).
+- Lab 02, Group A — `cv.threshold`: binary mask of filtered differences at or above the fixed threshold (28).
 - Lab 05, Group B — `cv.findContours`, `cv.contourArea`, `cv.boundingRect`: external contours and bounding rectangles; contours below 18 square pixels are rejected.
 
 The four operations span three course menu categories across two groups. Allocated Mats and MatVectors are released in a finally block. No trained model or server-side vision is used.
 
 ## Architecture and build
 
-`index.html` and `style.css` provide the responsive interface; `app.js` handles Canvas, uploads, OpenCV.js/WASM, benchmark generation, rendering, export and IndexedDB storage. `sw.js` caches static assets for offline reopening after initial caching. `build.cjs` copies the pinned @techstark/opencv-js 4.10.0-release.1 runtime and license into `dist/`. `netlify.toml` configures the build and publish folder. Images are resized to a maximum longest side of 800 pixels; inputs must have identical original dimensions.
+`index.html` and `style.css` provide the responsive interface; `app.js` handles Canvas, uploads, OpenCV.js/WASM, benchmark generation and rendering. `sw.js` caches static assets for offline reopening after initial caching. `build.cjs` copies the two sample assets and four additional benchmark photographs and the pinned @techstark/opencv-js 4.10.0-release.1 runtime and license into `dist/`. `netlify.toml` configures the build and publish folder. Images are resized to a maximum longest side of 800 pixels; inputs must have identical original dimensions.
 
 ```sh
 npm install
@@ -33,21 +34,23 @@ npm run build
 python3 -m http.server 8000 --directory dist
 ```
 
-Open http://localhost:8000. For the automated browser tests, run `npx playwright install chromium` and `npm run verify`. GitHub Actions (`.github/workflows/verify.yml`) runs the same tests and uploads benchmark JSON, screenshots and reports. This revision extends the suite to test slider endpoints and midpoint, highlighting, navigation, repeat threshold changes, request privacy, invalid inputs and identical JPEGs. A CI pass is required before treating these tests as verified.
+Open http://localhost:8000. For the automated browser tests, run `npx playwright install chromium` and `npm run verify`. GitHub Actions (`.github/workflows/verify.yml`) runs the same tests and uploads benchmark JSON, screenshots and reports. The simplified interface tests slider endpoints and midpoint, highlighting, navigation, request privacy, invalid inputs and identical JPEGs. The earlier, expanded interface passed all 14 check groups in Chromium (run https://github.com/wilmarycmf/parallax/actions/runs/48905088087). This visual revision requires a fresh CI run.
 
 ## Scientific evaluation
 
-`makeCase` creates 30 deterministic synthetic pairs (60 images, 480 × 320), five each for color changes, removed objects, added objects, position shifts, degradation and unchanged controls. The generator records expected regions independently of the detector; degradation is treated as nuisance rather than a target change. `score` matches predicted regions one-to-one to unused ground truth boxes at IoU ≥ 0.30. Exact pairs have no extra or missed detections. Fixed threshold 28, minimum contour area 18, Gaussian 3 × 3. Precision = TP/(TP+FP); recall = TP/(TP+FN); exact accuracy = exact pairs/30.
+`makeCase` creates 30 deterministic photographic pairs (60 image instances, 480 × 320) from crops of five source photographs: night sky, coffee cup, cat, rocket launch and astronaut. The five cases in each of six categories use independently specified edit coordinates: local brightening (+85 RGB), local darkening (-85), copied photographic patches, subtle edits (+8), local edits with global exposure interference (+45 outside, +100 inside), and unchanged controls. The global exposure change is treated as nuisance, not a target edit. Each source contributes one pair per edit category (six pairs per source). These are controlled edits, not 60 independent photographs or a representative real-world dataset. The optional original/edited demo pair is not included in the evaluation score.
 
-A fresh run of this revision's generator and algorithm on December 11, 2026, using the bundled OpenCV.js 4.10.0 WebAssembly runtime in Node.js with Skia Canvas, returned 24/30 exact pairs (80%), 20 true positives, 7 false positives, 5 false negatives, 74.1% precision and 80% recall. All five unchanged controls matched. Mean algorithm time was 2.80 ms (excludes image generation, startup and rendering; hardware dependent). The browser benchmark reruns locally and displays its own results; the Node result is not an end-to-end browser test. Local Chromium navigation was blocked by the environment, so fresh browser and deployment verification remain pending.
+`score` matches detected regions one-to-one to unused ground truth boxes at IoU ≥ 0.30. Exact pairs have no extra or missed detections. Fixed threshold 28, minimum contour area 18, Gaussian 3 × 3. Precision = TP/(TP+FP); recall = TP/(TP+FN); exact accuracy = exact pairs/30.
 
-- Case 5 (color shift): expected one, detected zero; an eight-level color change falls below the threshold.
-- Case 24 (degraded image): expected one, detected one, but IoU was below the matching cutoff. Global brightness and noise generate a false region and obscure the intended change.
+A local run of the actual OpenCV.js 4.10.0 WebAssembly algorithm using Node.js and Skia Canvas returned 18/30 exact pairs (60%), 14 true positives, 6 false positives, 11 false negatives, 70% precision and 56% recall. All five unchanged controls matched. Mean algorithm time was 2.08 ms (hardware dependent, excluding startup and rendering). Browser rendering can produce minor differences; the final browser CI run is pending. Earlier geometric benchmark results do not apply to this dataset.
+
+- Case 16 (subtle edit): expected one, detected zero; an eight-level RGB change falls below threshold 28.
+- Case 21 (exposure interference): expected one, detected one, but IoU was below the cutoff because the global brightness change obscured localization of the intended edit.
 
 ## Limits, privacy and responsible use
 
-Aligned inputs are required. Lighting, movement, compression and small differences can cause false or missed detections. Synthetic shapes do not represent diverse real photographs. Do not treat results as proof of tampering or rely on them for medical or safety decisions. Use personal photos only with consent. Pixels stay on-device; explicitly saved comparisons persist in same-origin IndexedDB until deleted or browser storage is cleared. Offline use depends on previously cached app assets. Exported files and local storage are not permanent backups.
+Aligned inputs are required. Lighting, movement, compression and small differences can cause false or missed detections. Controlled edits of five source photographs do not represent diverse real-world photographs. Do not treat results as proof of tampering or rely on them for medical or safety decisions. Use personal photos only with consent. Pixels stay on-device and are not persisted by this revision. Offline use depends on previously cached app assets.
 
 ## Credits and AI disclosure
 
-Course: CAI 2840 Labs 01, 02, 05, 08; Dr. Ernesto Lee, *The Browser Is the Computer* (course masterclass). Synthetic data is generated by `app.js`; no external dataset or trained model. OpenCV.js 4.10 documentation: https://docs.opencv.org/4.10.0/; distribution: https://www.npmjs.com/package/@techstark/opencv-js (Apache-2.0, license copied into the build). Browser APIs: https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API, https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API, https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API. ChatGPT assisted with implementation, debugging, dataset generation, testing and documentation under the student's design and project direction.
+Course: CAI 2840 Labs 01, 02, 05, 08; Dr. Ernesto Lee, *The Browser Is the Computer* (course masterclass). Photographic test variants are generated by `app.js` from five source photographs; no external benchmark labels or trained model. Additional photographs distributed with scikit-image (https://scikit-image.org/docs/stable/api/skimage.data.html): coffee — Rachel Michetti / Pikolo Espresso Bar (CC0); Chelsea the cat — Stefan van der Walt (CC0); DSCOVR launch — SpaceX (public domain); Eileen Collins — NASA (public domain). Converted losslessly to WebP for local use. Demo photographs supplied by Wilmary Montiel; original photographer and license not established in the supplied files. Publish only with appropriate permission or license. OpenCV.js 4.10 documentation: https://docs.opencv.org/4.10.0/; distribution: https://www.npmjs.com/package/@techstark/opencv-js (Apache-2.0, license copied into the build). Browser APIs: https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API, https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API. ChatGPT assisted with implementation, debugging, dataset generation, testing and documentation under the student's design and project direction.

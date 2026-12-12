@@ -26,13 +26,34 @@ function iou(a,b){let x=Math.max(a.x,b.x),y=Math.max(a.y,b.y),r=Math.min(a.x+a.w
 function score(regions,truth){let used=new Set(),tp=0;for(const r of regions){let best=-1,v=.3;truth.forEach((g,i)=>{let n=iou(r,g);if(!used.has(i)&&n>=v){v=n;best=i;}});if(best>=0){used.add(best);tp++;}}return {tp,fp:regions.length-tp,fn:truth.length-tp,exact:tp===truth.length&&tp===regions.length};}
 
 const W=480,H=320;
-const colors=['#edba62','#67c7b7','#e78da4','#9b9ae8','#e9e2cc','#80abd9'];
-function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 function canvas(w=W,h=H){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
-function makeCase(id){let a=canvas(),b=canvas(),r=rng(id+99),type=['Color shift','Missing object','Added object','Position shift','Degraded image','No change'][Math.floor(id/5)],truth=[],target=(id*7)%12;let slots=Array.from({length:12},(_,i)=>({x:28+(i%4)*113,y:24+Math.floor(i/4)*100,w:56,h:56,color:colors[Math.floor(r()*colors.length)],shape:i%3}));
- function paint(c,modified){let g=c.getContext('2d');g.fillStyle='#192537';g.fillRect(0,0,W,H);for(let i=0;i<12;i++){let s=slots[i];g.fillStyle='#24364a';g.fillRect(s.x-8,s.y-8,89,78);if(type==='Added object'&&i===target&&!modified||type==='Missing object'&&i===target&&modified)continue;let x=s.x,y=s.y,col=s.color;if(modified&&i===target){if(type==='Color shift')col=id===4?adjust(col,8):'#fa5533';if(type==='Position shift')x+=17;if(type==='Degraded image')col='#fa5533';}g.fillStyle=col;g.beginPath();if(s.shape===0)g.rect(x,y,56,56);else if(s.shape===1)g.arc(x+28,y+28,28,0,Math.PI*2);else {g.moveTo(x+28,y);g.lineTo(x+56,y+56);g.lineTo(x,y+56);g.closePath();}g.fill();}if(modified&&type==='Degraded image'){let data=g.getImageData(0,0,W,H),random=rng(id+800);for(let i=0;i<data.data.length;i+=4){let n=(random()-.5)*(id===24?160:34);for(let k=0;k<3;k++)data.data[i+k]+=n+(id===23?45:0);}g.putImageData(data,0,0);}}
- function adjust(hex,d){return '#'+[1,3,5].map(i=>Math.min(255,parseInt(hex.slice(i,i+2),16)+d).toString(16).padStart(2,'0')).join('');}
- paint(a,false);paint(b,true);if(type!=='No change'){let s=slots[target];truth.push({x:s.x,y:s.y,w:s.w+(type==='Position shift'?17:0),h:s.h});}return {id,type,a,b,truth};}
+// Controlled edits on photographic crops, not independent photographs.
+function makeCase(id){
+ const a=canvas(),b=canvas(),g=a.getContext('2d'),h=b.getContext('2d');
+ const k=id%5, group=Math.floor(id/5), base=testBases[k];
+ const cw=Math.round(Math.min(base.width,base.height*1.5)*0.75), ch=Math.round(cw/1.5);
+ const sx=Math.round((base.width-cw)*k/4),sy=Math.round((base.height-ch)*(id%3)/2);
+ g.drawImage(base,sx,sy,cw,ch,0,0,W,H);h.drawImage(a,0,0);
+ const x=40+k*65,y=45+(id%3)*70,w=60,hh=48;
+ const type=['Brightened patch','Darkened patch','Copied patch','Subtle edit','Exposure interference','No change'][group];
+ const truth=group===5?[]:[{x,y,w,h:hh}];
+ if(group===2){h.drawImage(a,260,10,w,hh,x,y,w,hh);}
+ else if(group!==5){const d=h.getImageData(0,0,W,H);for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
+  const inside=xx>=x&&xx<x+w&&yy>=y&&yy<y+hh;
+  const delta=group===4? (inside?100:45):inside?[85,-85,0,8][group]:0;
+  if(delta)for(let c=0;c<3;c++)d.data[(yy*W+xx)*4+c]+=delta;
+ }h.putImageData(d,0,0);}
+ return {id,type,source:testNames[k],a,b,truth};
+}
+// Demo assets supplied by the project author; same local decoding path as uploads.
+let samplePair, testBases;
+const testNames=["Night sky","Coffee","Cat","Rocket launch","Astronaut"];
+const testPaths=["./sample-original.webp","./test-coffee.webp","./test-chelsea.webp","./test-rocket.webp","./test-astronaut.webp"];
+async function fetchSample(path){
+ const response=await fetch(path);
+ if(!response.ok)throw Error('Unable to load the sample image.');
+ return load(await response.blob());
+}
 function pixels(c){return c.getContext('2d').getImageData(0,0,c.width,c.height);}
 
 const $=id=>document.getElementById(id);
@@ -40,23 +61,15 @@ let current={a:null,b:null},lastResult=null,ready=false,exampleLoaded=false;
 const versions={A:0,B:0};
 function show(dest,src,regions=[]){
  dest.width=src.width;dest.height=src.height;const g=dest.getContext('2d');g.drawImage(src,0,0);g.lineWidth=4;g.strokeStyle='#57b8ff';
- for(const r of regions){g.strokeRect(r.x-2,r.y-2,r.w+4,r.h+4);}
+ for(const r of regions){g.strokeRect(Math.max(2,r.x-2),Math.max(2,r.y-2),Math.min(dest.width-4,r.w+4),Math.min(dest.height-4,r.h+4));}
 }
 function metric(label,value){return `<div><small>${label}</small><strong>${value}</strong></div>`;}
-function stages(el,r){
- el.replaceChildren();
- for(const [name,values] of [['RGB difference',r.diff],['Gaussian filtered',r.filtered],['Binary mask',r.mask]]){
-  const f=document.createElement('figure'),cap=document.createElement('figcaption'),c=canvas(r.w,r.h),g=c.getContext('2d'),d=g.createImageData(r.w,r.h);
-  cap.textContent=name;for(let i=0;i<values.length;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=values[i];d.data[i*4+3]=255;}g.putImageData(d,0,0);f.append(cap,c);el.append(f);
- }
-}
 function setPreview(key,source){
  const c=$(key.toLowerCase()),empty=$('empty'+key);c.hidden=!source;empty.hidden=!!source;
  if(source)show(c,source);
 }
 function clearResult(message){
- lastResult=null;$('visualTools').hidden=true;$('pipeline').replaceChildren();$('arenaResult').textContent=message;
- $('export').disabled=true;$('saveLocal').disabled=true;
+ lastResult=null;$('visualTools').hidden=true;$('arenaResult').textContent=message;
 }
 function syncInputs(){
  setPreview('A',current.a);setPreview('B',current.b);
@@ -66,9 +79,9 @@ function syncInputs(){
  clearResult(!both?'Choose two images to get started.':!identical?'Choose images with identical original dimensions.':'Images ready. Select Compare images.');
 }
 function resetUploads(){versions.A++;versions.B++;$('uploadA').value=$('uploadB').value='';}
-function loadExample(index=0){
- resetUploads();const c=makeCase(index);for(const image of [c.a,c.b]){image.sourceWidth=image.width;image.sourceHeight=image.height;}
- current={a:c.a,b:c.b};exampleLoaded=true;$('uploadStatus').textContent='Example loaded.';syncInputs();
+function loadExample(){
+ resetUploads();const c=samplePair;
+ current={a:c.a,b:c.b};exampleLoaded=true;$('uploadStatus').textContent='Night sky sample · original and edited photograph.';syncInputs();
 }
 async function load(file){
  if(!file)throw Error('Choose an image file.');
@@ -86,10 +99,9 @@ for(const key of ['A','B'])$('upload'+key).onchange=async e=>{
 function detect(){
  if($('run').disabled)return;
  try {
-  const r=analyze(pixels(current.a),pixels(current.b),{threshold:Number($('threshold').value)});
+  const r=analyze(pixels(current.a),pixels(current.b),{threshold:28});
   lastResult=r;show($('b'),current.b,$('showBoxes').checked?r.regions:[]);$('visualTools').hidden=false;renderWipe();
-  $('arenaResult').innerHTML=metric('Changed areas',r.regions.length)+metric('Processing time',r.ms.toFixed(1)+' ms')+`<p class="result-explanation">${r.regions.length?'Blue outlines show where the images differ.':'No regions met the selected threshold. Small or subtle changes may still be present.'}</p>`;
-  stages($('pipeline'),r);$('export').disabled=$('saveLocal').disabled=false;
+  $('arenaResult').innerHTML=metric('Changed areas',r.regions.length)+metric('Processing time',r.ms.toFixed(1)+' ms')+`<p class="result-explanation">${r.regions.length?'Enable Highlight changes to see detected regions.':r.diff.some(v=>v>0)?'No regions met the detection threshold.':'No RGB pixel differences. The images match.'}</p>`;
  }catch(e){clearResult(e.message);}
 }
 function renderWipe(){
@@ -97,38 +109,19 @@ function renderWipe(){
  const c=$('wipeCanvas'),w=current.a.width,h=current.a.height;c.width=w;c.height=h;
  const g=c.getContext('2d'),x=Math.round(w*Number($('wipeRange').value)/100);
  g.drawImage(current.b,0,0);
- document.querySelector('.before-tag').hidden=x===0;document.querySelector('.after-tag').hidden=x===w;
  if($('showBoxes').checked){g.strokeStyle='#1689c9';g.lineWidth=3;for(const r of lastResult.regions){g.strokeRect(r.x-1,r.y-1,r.w+2,r.h+2);}}
  g.save();g.beginPath();g.rect(0,0,x,h);g.clip();g.drawImage(current.a,0,0);g.restore();
  if(x>0&&x<w){g.strokeStyle='#ffffff';g.lineWidth=3;g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();g.fillStyle='#ffffff';g.strokeStyle='#18212a';g.lineWidth=1;g.beginPath();g.arc(x,h/2,12,0,Math.PI*2);g.fill();g.stroke();g.fillStyle='#18212a';g.font='12px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('↔',x,h/2);}
 }
 $('wipeRange').oninput=renderWipe;
+const wipe=$('wipeCanvas');
+function dragWipe(e){const r=wipe.getBoundingClientRect();$('wipeRange').value=Math.max(0,Math.min(100,100*(e.clientX-r.left)/r.width));renderWipe();}
+wipe.addEventListener('pointerdown',e=>{wipe.setPointerCapture(e.pointerId);dragWipe(e);});
+wipe.addEventListener('pointermove',e=>{if(wipe.hasPointerCapture(e.pointerId))dragWipe(e);});
 $('showBoxes').onchange=()=>{if(lastResult){show($('b'),current.b,$('showBoxes').checked?lastResult.regions:[]);renderWipe();}};
 $('run').onclick=detect;
 $('example').onclick=()=>{loadExample();detect();};
-$('threshold').oninput=()=>{$('thresholdV').textContent=$('threshold').value;if(lastResult)detect();};
-$('export').onclick=()=>{if(!lastResult)return;const a=document.createElement('a');a.download='parallax-result.png';const out=canvas(current.b.width,current.b.height);show(out,current.b,lastResult.regions);a.href=out.toDataURL('image/png');a.click();};
-function resultDB(mode,action){
- return new Promise((resolve,reject)=>{
-  const q=indexedDB.open('parallax-results',1);q.onupgradeneeded=()=>q.result.createObjectStore('results');q.onerror=()=>reject(q.error);
-  q.onsuccess=()=>{const db=q.result,tx=db.transaction('results',mode),store=tx.objectStore('results'),r=action(store);
-   tx.oncomplete=()=>{db.close();resolve(r.result);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};
-  };
- });
-}
-async function localAction(task){try{await task();}catch(e){$('storageStatus').textContent='Local storage unavailable: '+e.message;}}
-$('saveLocal').onclick=()=>localAction(async()=>{
- if(!lastResult)return;
- await resultDB('readwrite',s=>s.put({a:current.a.toDataURL(),b:current.b.toDataURL(),threshold:Number($('threshold').value)},'latest'));
- $('storageStatus').textContent='Saved locally. Reload and restore to compare again.';
-});
-$('restoreLocal').onclick=()=>localAction(async()=>{
- const item=await resultDB('readonly',s=>s.get('latest'));if(!item){$('storageStatus').textContent='No saved result.';return;}
- const decode=async url=>load(await(await fetch(url)).blob()),a=await decode(item.a),b=await decode(item.b);
- resetUploads();current={a,b};exampleLoaded=false;$('threshold').value=item.threshold;$('thresholdV').textContent=item.threshold;$('uploadStatus').textContent='Saved images restored.';syncInputs();detect();$('storageStatus').textContent='Restored and analyzed locally.';
-});
-$('deleteLocal').onclick=()=>localAction(async()=>{await resultDB('readwrite',s=>s.delete('latest'));$('storageStatus').textContent='Saved result deleted.';});
-function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms,truth:c.truth,regions:r.regions});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});totals.meanMs=rows.reduce((sum,r)=>sum+r.ms,0)/rows.length;let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30 (${(100*exact/30).toFixed(1)}%)`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes · Mean algorithm time: ${totals.meanMs.toFixed(2)} ms (excludes startup and rendering)</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Observed failure cases</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===4),failures.find(f=>f.c.id===23),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);for(const [image,label] of [[a,'Original'],[b,'Updated / detected regions']]){const fig=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label;fig.append(caption,image);pair.append(fig);}let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.id===4?'The eight-level RGB shift is below the default threshold.':c.type==='Position shift'?'A translated shape produces separate changed edges or a poorly overlapping bounding box.':c.type==='Degraded image'?'Image degradation creates pixel changes unrelated to the intended anomaly.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
+function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,source:c.source,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms,truth:c.truth,regions:r.regions});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});totals.meanMs=rows.reduce((sum,r)=>sum+r.ms,0)/rows.length;let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30 (${(100*exact/30).toFixed(1)}%)`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes · Mean algorithm time: ${totals.meanMs.toFixed(2)} ms (excludes startup and rendering)</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Where it gets it wrong</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===15),failures.find(f=>f.c.id===20),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);for(const [image,label] of [[a,'Original'],[b,'Updated / detected regions']]){const fig=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label;fig.append(caption,image);pair.append(fig);}let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.type==='Subtle edit'?'An eight-level RGB change is below the fixed threshold.':c.type==='Exposure interference'?'Global exposure change creates a false region instead of isolating the intended patch.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
 
 async function startApp(){
  const status=$('runtime');
@@ -144,16 +137,18 @@ async function startApp(){
   })).module;
   if(!CV.Mat||!CV.findContours)throw Error('OpenCV build missing required functions.');
   const probe=new CV.Mat();probe.delete();
-  const example=makeCase(0),checked=analyze(pixels(example.a),pixels(example.b));
+  const a=canvas(32,32),b=canvas(32,32);b.getContext('2d').fillStyle='white';b.getContext('2d').fillRect(4,4,24,24);const checked=analyze(pixels(a),pixels(b));
   if(!checked.regions.length)throw Error('OpenCV smoke test did not detect a known change.');
   ready=true;status.textContent='Ready to compare';
   for(const el of document.querySelectorAll('button,input'))el.disabled=false;
-  $('evaluate').onclick=benchmark;syncInputs();benchmark();
+  $('example').disabled=true;$('evaluate').disabled=true;syncInputs();
+  try{const [a,b]=await Promise.all([fetchSample('./sample-original.webp'),fetchSample('./sample-updated.webp')]);samplePair={a,b};$('example').disabled=false;}catch(e){status.textContent='Ready to compare · sample unavailable';}
+  try{testBases=await Promise.all(testPaths.map(fetchSample));$('evaluate').disabled=false;$('evaluate').onclick=benchmark;benchmark();}catch(e){$('evalResult').textContent='Benchmark assets unavailable. Uploads still work.';}
   if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>console.warn(e));
  }catch(e){
   ready=false;for(const el of document.querySelectorAll('button,input'))el.disabled=true;
   status.textContent='Unable to start OpenCV: '+e.message+' Reload after checking the library installation.';console.error(e);
  }
 }
-document.querySelector('header a[href="#works"]').addEventListener('click',()=>document.querySelector('#works details').open=true);
+document.querySelector('header a[href="#works"]').addEventListener('click',()=>document.querySelector('#works > details.course-details').open=true);
 window.addEventListener('DOMContentLoaded',startApp);
