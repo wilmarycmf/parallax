@@ -133,28 +133,26 @@ function stressCases(){
 }
 function failureCard({c,r,s}){
  const block=document.createElement('article');block.className='failure';block.dataset.case=String(c.id+1);
- const missed=c.type==='Subtle color change',theme=c.type==='Global theme shift',divider=c.type==='Missing divider',shift=c.type==='Misaligned screenshot';
- const title=document.createElement('h3');title.textContent=`${divider||shift?'Stress test '+(c.id-29):'Case '+(c.id+1)} · ${divider?'Missing divider':shift?'Misaligned screenshot':missed?'Missed button color change':theme?'False alarm across the whole page':c.type}`;
- const summary=document.createElement('p');summary.className='failure-summary';summary.textContent=divider?'A visible horizontal divider disappears, but no region is reported.':shift?'A two-pixel screenshot offset creates extra alerts around unchanged elements.':missed?'The button changed, but PARALLAX returned no detection.':theme?'The intended button change was not localized: PARALLAX marked the entire page instead.':'The detected regions did not match the labeled change.';
- const stats=document.createElement('div');stats.className='failure-stats';stats.innerHTML=`${metric('Expected regions',c.truth.length)}${metric('Detected regions',r.regions.length)}${metric('Correct matches',s.tp)}`;
- const comparison=document.createElement('div');comparison.className='pair failure-pair';comparison.append(evidenceFigure(c.b,'Expected change · green outline',c.truth,'#16834b'),evidenceFigure(c.b,r.regions.length?'Actual detection · blue outline':'Actual detection · no regions',r.regions));
- const explanation=document.createElement('p');explanation.className='failure-explanation';
- if(divider)explanation.textContent=`Why it failed: the 130-pixel-long, one-pixel-thick divider is removed. After smoothing and thresholding, ${r.mask.filter(v=>v>0).length} pixels remain, but the thin contour has insufficient area (minimum 18). This produces ${s.fn} missed change.`;
- else if(shift)explanation.textContent=`Why it failed: the screenshot was shifted two pixels horizontally, with one intended button edit. The detector does not align images; it flags displaced edges as changes. ${s.tp} correct match, ${s.fp} extra alerts, ${s.fn} missed changes. The offset is treated as capture interference.`;
- else if(missed)explanation.textContent='Why it failed: the controlled edit adds 8 RGB levels to the button area. The fixed threshold is 28, so the change never reaches the binary mask. This is one false negative.';
- else if(theme){const best=Math.max(0,...r.regions.flatMap(v=>c.truth.map(t=>iou(v,t))));explanation.textContent=`Why it failed: the test simulates a global exposure/theme change as interference and a local button edit as the target. The detected region covers the page. Its best overlap with the expected region is ${(100*best).toFixed(1)}%, below the required 30%. This is one false positive and one false negative.`;}
- else explanation.textContent='Why it failed: the predicted region did not match the expected region at the required overlap.';
- block.append(title,summary,stats,comparison);
- if(c.truth.length){const t=c.truth[0],x=Math.max(0,t.x-10),y=Math.max(0,t.y-10),crop={x,y,w:Math.min(c.a.width-x,t.w+20),h:Math.min(c.a.height-y,t.h+20)};const zoom=document.createElement('div');zoom.className='pair failure-zoom';zoom.append(evidenceFigure(c.a,'Before · enlarged target',[],undefined,crop),evidenceFigure(c.b,'After · enlarged target',[],undefined,crop));block.append(zoom);}
+ const divider=c.type==='Missing divider';
+ const title=document.createElement('h3');title.textContent=divider?'01 / A missing divider':'02 / A shifted screenshot';
+ const summary=document.createElement('p');summary.className='failure-summary';summary.textContent=divider?'The gray line disappears. PARALLAX misses it.':'One button changes, but a two-pixel camera-free screenshot offset produces extra alerts.';
+ if(!divider)summary.textContent='One button changes, but shifting the screenshot two pixels produces extra alerts.';
+ const t=c.truth[0],x=Math.max(0,t.x-10),y=Math.max(0,t.y-10),crop={x,y,w:Math.min(c.a.width-x,t.w+20),h:Math.min(c.a.height-y,t.h+20)};
+ const comparison=document.createElement('div');comparison.className='pair failure-pair failure-zoom';comparison.append(evidenceFigure(c.a,divider?'Before · line present':'Before · button',[],undefined,crop),evidenceFigure(c.b,divider?'After · line removed':'After · button changed',[],undefined,crop));
+ const stats=document.createElement('div');stats.className='failure-stats';stats.innerHTML=`${metric('Expected changes',c.truth.length)}${metric('Detected regions',r.regions.length)}${metric(divider?'Missed changes':'Extra alerts',divider?s.fn:s.fp)}`;
+ const explanation=document.createElement('p');explanation.className='failure-explanation';explanation.textContent=divider?'Why it failed: the line is only one pixel thick. The detector rejects contours with too little area.':'Why it failed: the detector does not align screenshots. Even a small shift makes unchanged edges look different.';
+ block.append(title,summary,comparison,stats);
+ if(!divider){const output=document.createElement('div');output.className='failure-output';output.append(evidenceFigure(c.b,'Actual detector output · blue outlines',r.regions));block.append(output);}
  block.append(explanation);return block;
 }
+
 function benchmark(){
  const rows=[],failures=[];
  for(let i=0;i<30;i++){const c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,source:c.source,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms,truth:c.truth,regions:r.regions});if(!s.exact)failures.push({c,r,s});}
  const totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});totals.meanMs=rows.reduce((sum,r)=>sum+r.ms,0)/rows.length;
  const {tp,fp,fn,exact}=totals,result=$('evalResult');
- result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30 (${(100*exact/30).toFixed(1)}%)`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes · Mean algorithm time: ${totals.meanMs.toFixed(2)} ms (excludes startup and rendering)</p><details><summary>All 30 test cases</summary><div class="test-table"><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>TP</th><th>FP</th><th>FN</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.source} · ${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.tp}</td><td>${r.fp}</td><td>${r.fn}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></div></details><h2>Where it gets it wrong</h2><p>Green marks the known target edit. Blue marks the algorithm’s actual output. These annotations are added only for evaluation.</p>`;
- const stress=stressCases();const note=document.createElement('p');note.textContent='Two additional stress tests below illustrate visible failure modes. They are not included in the 30-pair scores above.';result.append(note);for(const f of stress)result.append(failureCard(f));
+ result.innerHTML=`<div class="results">${metric('Exact accuracy',`${exact}/30 (${(100*exact/30).toFixed(1)}%)`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>Accuracy: pairs with every change found and no extra alerts. Precision: how many alerts were correct. Recall: how many known changes were found.</p><details><summary>View test details (30 comparisons)</summary><p>${tp} correct detections · ${fp} false alarms · ${fn} missed changes. Mean processing time: ${totals.meanMs.toFixed(2)} ms. Region matches require at least 30% intersection over union (IoU).</p><div class="test-table"><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>TP</th><th>FP</th><th>FN</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.source} · ${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.tp}</td><td>${r.fp}</td><td>${r.fn}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></div></details><h2>Limitations</h2>`;
+ const stress=stressCases();const note=document.createElement('p');note.textContent='Two additional tests illustrate where the detector fails. They are separate from the performance scores above.';result.append(note);for(const f of stress)result.append(failureCard(f));
  window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals,stressTests:stress.map(({c,r,s})=>({id:c.id+1,type:c.type,expected:c.truth.length,detected:r.regions.length,...s,truth:c.truth,regions:r.regions,maskPixels:r.mask.filter(v=>v>0).length}))};return window.evaluation;
 }
 
@@ -176,9 +174,9 @@ async function startApp(){
   if(!checked.regions.length)throw Error('OpenCV smoke test did not detect a known change.');
   ready=true;status.textContent='Ready to compare';
   for(const el of document.querySelectorAll('button,input'))el.disabled=false;
-  $('example').disabled=true;$('evaluate').disabled=true;syncInputs();
+  $('example').disabled=true;syncInputs();
   try{const [a,b]=await Promise.all([fetchSample('./sample-original.webp'),fetchSample('./sample-updated.webp')]);samplePair={a,b};$('example').disabled=false;}catch(e){status.textContent='Ready to compare · sample unavailable';}
-  try{testBases=await Promise.all(testPaths.map(fetchSample));$('evaluate').disabled=false;$('evaluate').onclick=benchmark;benchmark();}catch(e){$('evalResult').textContent='Benchmark assets unavailable. Uploads still work.';}
+  try{testBases=await Promise.all(testPaths.map(fetchSample));benchmark();}catch(e){$('evalResult').textContent='Benchmark assets unavailable. Uploads still work.';}
   if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>console.warn(e));
  }catch(e){
   ready=false;for(const el of document.querySelectorAll('button,input'))el.disabled=true;

@@ -2,7 +2,7 @@
 
 PARALLAX is a local visual review tool for web developers and designers. Its intended first user is Wilmary Montiel, an Applied AI student who develops web interfaces. When an interface changes, comparing before-and-after screenshots manually can miss small regressions such as missing controls, shifted components and changed colors. PARALLAX marks candidate changes so a developer can review them before release. No interview or measured time saving is claimed.
 
-Live site: https://parallax-onjf.netlify.app/ (the new version is pending deployment).
+Live site: https://parallax-onjf.netlify.app/.
 
 ## Use
 
@@ -31,7 +31,7 @@ Latest local Chromium execution with real OpenCV.js/WASM and injected local asse
 - Case 16: a +8 RGB edit is below the fixed threshold, so the intended region is missed.
 - Case 21: a global brightness/theme shift causes an oversized detected region, which fails the IoU match for the local edit.
 
-The initial visual regression GitHub Actions run reproduced the same region counts in Chromium (2.83 ms mean). Failure cards now show the known target (green) and actual detector output (blue) on separate copies of the updated image, plus enlarged before/after crops and explicit TP/FP/FN explanations. These overlays are not used as detector inputs. The complete table lists per-case match counts.
+The initial visual regression GitHub Actions run reproduced the same region counts in Chromium (2.83 ms mean). The evaluation runs automatically on startup; no benchmark button is required. The limitations section shows unannotated enlarged before/after crops, measured counts, and blue detector output for the misalignment example. The complete table is optional. The complete table lists per-case match counts.
 
 Precision = TP/(TP+FP); recall = TP/(TP+FN); exact pair accuracy = exact pairs/30. This is a controlled educational experiment, not a guarantee of performance on real websites.
 
@@ -57,4 +57,4 @@ Use screenshots at the same dimensions, viewport, zoom and UI state. Resized inp
 Original website-style fixtures and demo were created for this project with scripted drawing; no external photograph or website screenshot is used in this revision. The current app does not include the former cat or sky sample or photographic benchmark. Course references: CAI 2840 Labs 01, 02, 05, 08 and Dr. Ernesto Lee's *The Browser Is the Computer*. OpenCV documentation: https://docs.opencv.org/4.10.0/ ; package: https://www.npmjs.com/package/@techstark/opencv-js (Apache-2.0 license copied into the build). ChatGPT assisted with implementation, debugging, controlled fixture generation, evaluation and documentation under the student's project direction.
 
 ### Additional visible stress tests
-Two supplemental tests (not part of the 30-pair metrics) remove a 130 × 1 pixel gray divider and shift a screenshot horizontally by two pixels while changing one button. The first illustrates contour-area rejection of thin lines; the second illustrates false alerts due to misalignment. Expected and actual boxes and before/after crops are rendered from the actual inputs. The benchmark JSON includes separate `stressTests` results.
+Two supplemental tests (not part of the 30-pair metrics) remove a 130 × 1 pixel gray divider and shift a screenshot horizontally by two pixels while changing one button. The first illustrates contour-area rejection of thin lines; the second illustrates false alerts due to misalignment. Unannotated before/after crops and actual blue detector output are rendered from the test inputs. The benchmark JSON includes separate `stressTests` results.
