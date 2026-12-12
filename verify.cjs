@@ -23,7 +23,7 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   assert.equal(new Set(result.rows.map(r=>r.source)).size,5);
   for(const source of new Set(result.rows.map(r=>r.source)))assert.equal(result.rows.filter(r=>r.source===source).length,6);
   assert.equal(result.rows[15].detected,0);assert.ok(await page.locator('.failure').count()>=2);
-  assert.equal(result.totals.tp+result.totals.fn,25);
+  assert.equal(result.totals.tp+result.totals.fn,30);
   fs.writeFileSync('browser-evaluation.json',JSON.stringify(result,null,2));
   pass('30 labeled pairs, known controls, known failures and numeric results');
   assert.ok(await page.locator('#run').isDisabled());assert.ok(await page.locator('#a').isHidden());assert.ok(await page.locator('#b').isHidden());assert.ok(!(await page.locator('#showBoxes').isChecked()));await page.click('#example');const sampleCount=await count(page);assert.ok(Number(sampleCount)>0);
@@ -50,7 +50,7 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   }));
   for(const [i,key] of ['A','B'].entries())await page.locator('#upload'+key).setInputFiles({name:key+'.png',mimeType:'image/png',buffer:Buffer.from(images[i],'base64')});
   await page.waitForFunction(()=>document.querySelector('#uploadStatus').textContent==='Both images selected.');
-  await page.click('#run');assert.equal(await count(page),'1');
+  await page.click('#run');assert.equal(await count(page),'1');assert.ok(parseFloat(await page.locator('#arenaResult strong').nth(1).textContent())>0);
   assert.ok(requests.every(r=>r.method==='GET'&&(r.url.startsWith(url)||r.url.startsWith('data:'))));
   pass('Own image uploads and no external or upload requests');
   const wrong=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=101;c.height=100;return c.toDataURL().split(',')[1];});

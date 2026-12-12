@@ -19,7 +19,8 @@ function analyze(a,b,{threshold=28,minArea=18,blur=1}={}){
   const regions=[];
   for(let i=0;i<contours.size();i++){const c=own(contours.get(i)),area=cv.contourArea(c,false);if(area>=minArea){const rect=cv.boundingRect(c);regions.push({x:rect.x,y:rect.y,w:rect.width,h:rect.height,area});}}
   regions.sort((a,b)=>a.y-b.y||a.x-b.x);
-  return {w,h,diff:Uint8Array.from(diff.data),filtered:Uint8Array.from(filtered.data),mask:Uint8Array.from(mask.data),regions,ms:performance.now()-t};
+  const changedPercent=100*mask.data.reduce((n,v)=>n+(v>0),0)/(w*h);
+  return {w,h,changedPercent,diff:Uint8Array.from(diff.data),filtered:Uint8Array.from(filtered.data),mask:Uint8Array.from(mask.data),regions,ms:performance.now()-t};
  }finally{for(const x of owned.reverse())x.delete();}
 }
 function iou(a,b){let x=Math.max(a.x,b.x),y=Math.max(a.y,b.y),r=Math.min(a.x+a.w,b.x+b.w),s=Math.min(a.y+a.h,b.y+b.h),i=Math.max(0,r-x)*Math.max(0,s-y);return i/(a.w*a.h+b.w*b.h-i||1);}
@@ -27,28 +28,21 @@ function score(regions,truth){let used=new Set(),tp=0;for(const r of regions){le
 
 const W=480,H=320;
 function canvas(w=W,h=H){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
-// Controlled edits on photographic crops, not independent photographs.
+// Controlled visual changes in five original website-style fixtures.
 function makeCase(id){
- const a=canvas(),b=canvas(),g=a.getContext('2d'),h=b.getContext('2d');
- const k=id%5, group=Math.floor(id/5), base=testBases[k];
- const cw=Math.round(Math.min(base.width,base.height*1.5)*0.75), ch=Math.round(cw/1.5);
- const sx=Math.round((base.width-cw)*k/4),sy=Math.round((base.height-ch)*(id%3)/2);
- g.drawImage(base,sx,sy,cw,ch,0,0,W,H);h.drawImage(a,0,0);
- const x=40+k*65,y=45+(id%3)*70,w=60,hh=48;
- const type=['Brightened patch','Darkened patch','Copied patch','Subtle edit','Exposure interference','No change'][group];
- const truth=group===5?[]:[{x,y,w,h:hh}];
- if(group===2){h.drawImage(a,260,10,w,hh,x,y,w,hh);}
- else if(group!==5){const d=h.getImageData(0,0,W,H);for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
-  const inside=xx>=x&&xx<x+w&&yy>=y&&yy<y+hh;
-  const delta=group===4? (inside?100:45):inside?[85,-85,0,8][group]:0;
-  if(delta)for(let c=0;c<3;c++)d.data[(yy*W+xx)*4+c]+=delta;
- }h.putImageData(d,0,0);}
+ const k=id%5,group=Math.floor(id/5),a=canvas(),b=canvas(),g=a.getContext('2d'),h=b.getContext('2d');
+ g.drawImage(testBases[k],0,0,W,H);h.drawImage(a,0,0);
+ const type=['Button appearance','Missing control','Moved button','Subtle color change','Global theme shift','No change'][group];
+ let truth=[];
+ if(group===0){const x=30,y=116,w=92,hh=22;h.fillStyle='#c44755';h.fillRect(x,y,w,hh);truth=[{x,y,w,h:hh}];}
+ if(group===1){const x=319,y=249,w=114,hh=24;h.fillStyle='#ffffff';h.fillRect(x,y,w,hh);truth=[{x,y,w,h:hh}];}
+ if(group===2){const x=29,y=114,w=96,hh=26;h.fillStyle='#ffffff';h.fillRect(x,y,w,hh);h.drawImage(a,x,y,w,hh,x+12,y+34,w,hh);truth=[{x,y,w,h:hh},{x:x+12,y:y+34,w,h:hh}];}
+ if(group===3||group===4){const x=30,y=116,w=92,hh=22,d=h.getImageData(0,0,W,H);for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){const inside=xx>=x&&xx<x+w&&yy>=y&&yy<y+hh;const delta=group===3?(inside?8:0):(inside?-95:-45);if(delta)for(let c=0;c<3;c++)d.data[(yy*W+xx)*4+c]+=delta;}h.putImageData(d,0,0);truth=[{x,y,w,h:hh}];}
  return {id,type,source:testNames[k],a,b,truth};
 }
-// Demo assets supplied by the project author; same local decoding path as uploads.
-let samplePair, testBases;
-const testNames=["Night sky","Coffee","Cat","Rocket launch","Astronaut"];
-const testPaths=["./test-night-sky.webp","./test-coffee.webp","./test-chelsea.webp","./test-rocket.webp","./test-astronaut.webp"];
+let samplePair,testBases;
+const testNames=['Studio','Northstar','Fieldnotes','Forma','Atlas'];
+const testPaths=testNames.map((_,i)=>`./test-ui-${i}.webp`);
 async function fetchSample(path){
  const response=await fetch(path);
  if(!response.ok)throw Error('Unable to load the sample image.');
@@ -81,7 +75,7 @@ function syncInputs(){
 function resetUploads(){versions.A++;versions.B++;$('uploadA').value=$('uploadB').value='';}
 function loadExample(){
  resetUploads();const c=samplePair;
- current={a:c.a,b:c.b};exampleLoaded=true;$('uploadStatus').textContent='Cat sample · original and Christmas edit.';syncInputs();
+ current={a:c.a,b:c.b};exampleLoaded=true;$('uploadStatus').textContent='Website sample · before and after an update.';syncInputs();
 }
 async function load(file){
  if(!file)throw Error('Choose an image file.');
@@ -101,7 +95,7 @@ function detect(){
  try {
   const r=analyze(pixels(current.a),pixels(current.b),{threshold:28});
   lastResult=r;show($('b'),current.b,$('showBoxes').checked?r.regions:[]);$('visualTools').hidden=false;renderWipe();
-  $('arenaResult').innerHTML=metric('Changed areas',r.regions.length)+metric('Processing time',r.ms.toFixed(1)+' ms')+`<p class="result-explanation">${r.regions.length?'Enable Highlight changes to see detected regions.':r.diff.some(v=>v>0)?'No regions met the detection threshold.':'No RGB pixel differences. The images match.'}</p>`;
+  $('arenaResult').innerHTML=metric('Changed areas',r.regions.length)+metric('Changed pixels',r.changedPercent.toFixed(1)+'%')+metric('Processing time',r.ms.toFixed(1)+' ms')+`<p class="result-explanation">${r.regions.length?`Detected ${r.regions.filter(v=>v.w*v.h/(r.w*r.h)<.01).length} small and ${r.regions.filter(v=>v.w*v.h/(r.w*r.h)>=.01).length} larger regions (1% bounding-box cutoff).`:r.diff.some(v=>v>0)?'No regions met the detection threshold.':'No RGB pixel differences. The images match.'}</p>`;
  }catch(e){clearResult(e.message);}
 }
 function renderWipe(){
@@ -121,7 +115,7 @@ wipe.addEventListener('pointermove',e=>{if(wipe.hasPointerCapture(e.pointerId))d
 $('showBoxes').onchange=()=>{if(lastResult){show($('b'),current.b,$('showBoxes').checked?lastResult.regions:[]);renderWipe();}};
 $('run').onclick=detect;
 $('example').onclick=()=>{loadExample();detect();};
-function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,source:c.source,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms,truth:c.truth,regions:r.regions});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});totals.meanMs=rows.reduce((sum,r)=>sum+r.ms,0)/rows.length;let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30 (${(100*exact/30).toFixed(1)}%)`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes · Mean algorithm time: ${totals.meanMs.toFixed(2)} ms (excludes startup and rendering)</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Where it gets it wrong</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===15),failures.find(f=>f.c.id===20),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);for(const [image,label] of [[a,'Original'],[b,'Updated / detected regions']]){const fig=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label;fig.append(caption,image);pair.append(fig);}let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.type==='Subtle edit'?'An eight-level RGB change is below the fixed threshold.':c.type==='Exposure interference'?'Global exposure change creates a false region instead of isolating the intended patch.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
+function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,source:c.source,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms,truth:c.truth,regions:r.regions});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});totals.meanMs=rows.reduce((sum,r)=>sum+r.ms,0)/rows.length;let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30 (${(100*exact/30).toFixed(1)}%)`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes · Mean algorithm time: ${totals.meanMs.toFixed(2)} ms (excludes startup and rendering)</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.source} · ${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Where it gets it wrong</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===15),failures.find(f=>f.c.id===20),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);for(const [image,label] of [[a,'Original'],[b,'Updated / detected regions']]){const fig=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label;fig.append(caption,image);pair.append(fig);}let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.type==='Subtle color change'?'An eight-level RGB change is below the fixed threshold.':c.type==='Global theme shift'?'A global theme/brightness shift creates widespread differences rather than isolating the intended local change.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
 
 async function startApp(){
  const status=$('runtime');

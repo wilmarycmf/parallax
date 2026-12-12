@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><title>PARALLAX — Image Difference Detector</title><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><title>PARALLAX — Visual Regression Detector</title><link rel="stylesheet" href="style.css"></head>
 <body><header><a class="brand" href="./">parallax<span>.</span></a><a href="#works">How it works</a></header>
 <main><section class="comparison" aria-label="Image comparison">
-<div class="heading"><h1>Find what changed<span>.</span></h1><p class="subtitle">A closer look at two versions of an image.</p></div>
-<div class="example-line"><button disabled id="example" class="text-button">Load sample images ↗</button><span id="runtime" role="status">Getting ready…</span></div>
+<div class="heading"><h1>Find what changed<span>.</span></h1><p class="subtitle">Catch unintended visual changes between website versions.</p></div>
+<div class="example-line"><button disabled id="example" class="text-button">Load website example ↗</button><span id="runtime" role="status">Getting ready…</span></div>
 <div class="pair previews">
 <figure><figcaption>Original</figcaption><div class="preview"><div class="empty" id="emptyA">Choose an image</div><canvas hidden id="a" aria-label="Original image"></canvas></div><label class="upload-step"><span>Upload image</span><input disabled id="uploadA" aria-label="Upload original image" type="file" accept="image/*"></label></figure>
 <figure><figcaption>Updated</figcaption><div class="preview"><div class="empty" id="emptyB">Choose an image</div><canvas hidden id="b" aria-label="Updated image"></canvas></div><label class="upload-step"><span>Upload image</span><input disabled id="uploadB" aria-label="Upload updated image" type="file" accept="image/*"></label></figure></div>
-<p id="uploadStatus" aria-live="polite">Choose two images of the same size.</p>
+<p id="uploadStatus" aria-live="polite">Upload before and after screenshots at the same viewport size.</p>
 <div class="toolbar main-actions"><button disabled class="primary" id="run">Compare images</button></div>
 <div id="visualTools" class="visual-tools" hidden><div class="visual-head"><h2>See the difference.</h2><label class="toggle"><input id="showBoxes" type="checkbox"> Highlight changes</label></div><div class="wipe"><canvas id="wipeCanvas"></canvas></div><div class="wipe-control"><span>Updated</span><input id="wipeRange" type="range" min="0" max="100" value="50" aria-label="Original image reveal percentage"><span>Original</span></div></div>
 <div id="arenaResult" class="results" aria-live="polite">Your results will appear here.</div>
 <p class="privacy">Private by design. Your images never leave your device.</p></section>
 <section id="works"><details class="course-details"><summary>How it works</summary>
-<p>Find visual changes that are easy to miss when comparing aligned images manually.</p>
+<p>For web developers and designers reviewing interface updates. Compare two screenshots at the same viewport and inspect changes before release.</p>
 <div class="methods"><article><b>01 / Compare pixels</b><p>Maximum absolute RGB difference.</p></article><article><b>02 / Reduce noise</b><p>3 × 3 Gaussian smoothing.</p></article><article><b>03 / Isolate changes</b><p>Thresholding creates a binary mask.</p></article><article><b>04 / Locate changes</b><p>Contours identify and outline changed regions.</p></article></div>
 <p>Powered by OpenCV.js and WebAssembly. All processing happens in your browser.</p>
-<h2 class="evaluation-title">Test results</h2><p>30 controlled pairs from five source photographs with known edits. A correct result has no missed or extra regions (IoU ≥ 0.30).</p><button disabled id="evaluate" class="primary">Run benchmark</button><div id="evalResult" aria-live="polite"></div>
-<p>Lighting, noise and misalignment can cause errors. Five source photographs cover different scenes, but the controlled edits do not represent every real-world change. Do not use results as proof of tampering.</p>
+<h2 class="evaluation-title">Test results</h2><p>30 controlled pairs from five original website-style test interfaces with known edits. A correct result has no missed or extra regions (IoU ≥ 0.30). Changed pixels measures the thresholded mask; region sizes use bounding boxes.</p><button disabled id="evaluate" class="primary">Run benchmark</button><div id="evalResult" aria-live="polite"></div>
+<p>Different viewports, animations, font rendering and theme changes can cause false alarms. Small changes may be missed. The five synthetic interfaces are not a representative production benchmark. Review flagged regions manually; the tool does not decide whether a change is intentional.</p>
 </details></section></main><footer>PARALLAX <span>·</span> Look closer.</footer><script src="opencv.js" defer></script><script src="app.js" defer></script></body></html>
