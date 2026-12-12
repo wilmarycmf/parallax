@@ -38,6 +38,14 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   await page.locator('#showBoxes').check();assert.notEqual(await page.locator('#wipeCanvas').evaluate(c=>c.toDataURL()),rawWipe);
   await page.locator('#wipeRange').fill('50');pass('Slider endpoints, middle and highlight toggle');
   await page.locator('header a[href="#works"]').click();assert.ok(await page.locator('#works > details.course-details').evaluate(e=>e.open));
+  const missed=page.locator('.failure[data-case="31"]'),wide=page.locator('.failure[data-case="32"]');
+  assert.equal(await missed.count(),1);assert.equal(await wide.count(),1);
+  assert.equal(result.rows[15].fn,1);assert.equal(result.rows[15].tp,0);assert.equal(result.rows[15].fp,0);
+  assert.equal(result.rows[20].tp,0);assert.equal(result.rows[20].fp,1);assert.equal(result.rows[20].fn,1);
+  assert.equal(result.stressTests[0].detected,0);assert.equal(result.stressTests[0].fn,1);assert.ok(result.stressTests[0].maskPixels>0);assert.equal(result.stressTests[1].tp,1);assert.ok(result.stressTests[1].fp>0);assert.ok((await missed.innerText()).includes('no regions'));assert.ok((await wide.innerText()).includes('extra alerts'));
+  for(const card of [missed,wide]){assert.equal(await card.locator('canvas').count(),4);assert.equal(await card.locator('.failure-pair canvas').count(),2);assert.notEqual(await card.locator('.failure-pair canvas').nth(0).evaluate(c=>c.toDataURL()),await card.locator('.failure-pair canvas').nth(1).evaluate(c=>c.toDataURL()));assert.notEqual(await card.locator('.failure-zoom canvas').nth(0).evaluate(c=>c.toDataURL()),await card.locator('.failure-zoom canvas').nth(1).evaluate(c=>c.toDataURL()));}
+  await page.click('#evaluate');assert.equal(await page.locator('.failure').count(),2);assert.deepEqual(await page.evaluate(()=>window.evaluation.rows.map(({ms,...r})=>r)),result.rows.map(({ms,...r})=>r));
+  pass('Failure evidence: known edits versus detector output, zoomed actual pixels, matching counts and repeatable benchmark');
   await page.locator('#works').screenshot({path:'benchmark-screenshot.png'});await page.locator('#works > details.course-details').evaluate(e=>e.open=false);pass('How it works navigation and failure evidence');
   await page.screenshot({path:'browser-screenshot.png',fullPage:true});
   pass('Working example, preview and count');
