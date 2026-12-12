@@ -27,7 +27,7 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   fs.writeFileSync('browser-evaluation.json',JSON.stringify(result,null,2));
   pass('30 labeled pairs, known controls, known failures and numeric results');
   assert.ok(await page.locator('#run').isDisabled());assert.ok(await page.locator('#a').isHidden());assert.ok(await page.locator('#b').isHidden());assert.ok(!(await page.locator('#showBoxes').isChecked()));await page.click('#example');const sampleCount=await count(page);assert.ok(Number(sampleCount)>0);
-  assert.equal(await page.locator('#a').evaluate(c=>c.width),800);assert.equal(await page.locator('#a').evaluate(c=>c.height),534);
+  assert.equal(await page.locator('#a').evaluate(c=>c.width),800);assert.equal(await page.locator('#a').evaluate(c=>c.height),533);
   await page.click('#example');assert.equal(await count(page),sampleCount);assert.ok(await page.locator('#b').isVisible());
   await page.locator('#showBoxes').uncheck();
   const wipeEquals=target=>page.evaluate(t=>document.querySelector('#wipeCanvas').toDataURL()===document.querySelector(t).toDataURL(),target);

@@ -48,7 +48,7 @@ function makeCase(id){
 // Demo assets supplied by the project author; same local decoding path as uploads.
 let samplePair, testBases;
 const testNames=["Night sky","Coffee","Cat","Rocket launch","Astronaut"];
-const testPaths=["./sample-original.webp","./test-coffee.webp","./test-chelsea.webp","./test-rocket.webp","./test-astronaut.webp"];
+const testPaths=["./test-night-sky.webp","./test-coffee.webp","./test-chelsea.webp","./test-rocket.webp","./test-astronaut.webp"];
 async function fetchSample(path){
  const response=await fetch(path);
  if(!response.ok)throw Error('Unable to load the sample image.');
@@ -81,7 +81,7 @@ function syncInputs(){
 function resetUploads(){versions.A++;versions.B++;$('uploadA').value=$('uploadB').value='';}
 function loadExample(){
  resetUploads();const c=samplePair;
- current={a:c.a,b:c.b};exampleLoaded=true;$('uploadStatus').textContent='Night sky sample · original and edited photograph.';syncInputs();
+ current={a:c.a,b:c.b};exampleLoaded=true;$('uploadStatus').textContent='Cat sample · original and Christmas edit.';syncInputs();
 }
 async function load(file){
  if(!file)throw Error('Choose an image file.');
