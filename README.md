@@ -1,6 +1,6 @@
 # PARALLAX — Visual Regression Detector
 
-PARALLAX is a local visual review tool for web developers and designers. Its intended first user is Wilmary Montiel, an Applied AI student who develops web interfaces. When an interface changes, comparing before-and-after screenshots manually can miss small regressions such as missing controls, shifted components and changed colors. PARALLAX marks candidate changes so a developer can review them before release. No interview or measured time saving is claimed.
+PARALLAX is a local visual review tool for web developers and designers. When an interface changes, comparing before-and-after screenshots manually can miss small regressions such as missing controls, shifted components and changed colors. PARALLAX marks candidate changes so a developer can review them before release.
 
 Live site: https://parallax-onjf.netlify.app/.
 
