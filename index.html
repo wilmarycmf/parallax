@@ -7,34 +7,30 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><b>◉ PARALLAX</b><span>COMPUTER VISION LAB</span></header>
+<header><a class="brand" href="./">Parallax</a><a href="#works">How it works</a></header>
 <main>
-<p id="runtime" role="status">Loading OpenCV.js / WebAssembly…</p>
-<section>
-<h1>Image difference detector<span>.</span></h1>
-<p>Compare two aligned images and see which areas changed. Everything stays on your device.</p>
-<div class="inputs">
-<label class="upload-step"><b>1. Upload original image</b><input disabled id="uploadA" type="file" accept="image/*"></label>
-<label class="upload-step"><b>2. Upload changed image</b><input disabled id="uploadB" type="file" accept="image/*"></label>
-</div>
-<p id="uploadStatus" aria-live="polite">Use two images with the same dimensions, taken from the same viewpoint.</p>
-<div class="toolbar"><button disabled class="primary" id="run">3. Detect differences</button><button disabled id="example">Try working example</button></div>
+<section class="comparison" aria-label="Image comparison">
+<div class="heading"><div><h1>Spot the changes.</h1><p class="subtitle">Compare two versions of an image and see exactly where they differ.</p></div><span class="edition">Image comparison tool</span></div>
+
+<div class="example-line"><button disabled id="example" class="text-button">Load sample images</button><span id="runtime" role="status">Getting ready…</span></div>
 <div class="pair previews">
-<figure><figcaption>ORIGINAL IMAGE</figcaption><div class="empty" id="emptyA">Original image preview</div><canvas hidden id="a" aria-label="Original image"></canvas></figure>
-<figure><figcaption>CHANGED IMAGE</figcaption><div class="empty" id="emptyB">Changed image preview</div><canvas hidden id="b" aria-label="Changed image with detected regions"></canvas></figure>
+<figure><figcaption>Original image</figcaption><div class="preview"><div class="empty" id="emptyA">Choose your first image</div><canvas hidden id="a" aria-label="Original image"></canvas></div><label class="upload-step">Choose file<input disabled id="uploadA" type="file" accept="image/*"></label></figure>
+<figure><figcaption>Second image</figcaption><div class="preview"><div class="empty" id="emptyB">Choose your second image</div><canvas hidden id="b" aria-label="Second image with highlighted differences"></canvas></div><label class="upload-step">Choose file<input disabled id="uploadB" type="file" accept="image/*"></label></figure>
 </div>
-<div id="arenaResult" class="results" aria-live="polite">Choose both images, or load the working example.</div>
-<details><summary>Detection settings and processing steps</summary>
-<label class="threshold-label">Detection threshold <output id="thresholdV">28</output><input id="threshold" type="range" min="5" max="150" value="28" disabled></label>
-<p>Lower values detect smaller changes but may include noise. Higher values ignore more subtle differences.</p>
+<p id="uploadStatus" aria-live="polite">Choose two images with the same size and layout. Large images are resized to a maximum of 800 pixels on the longest side.</p>
+<div class="toolbar main-actions"><button disabled class="primary" id="run">Compare images</button><button id="export" disabled>Download result</button></div>
+<div id="visualTools" class="visual-tools" hidden><div class="visual-head"><div><h2>Explore the result</h2><p>Drag the slider to reveal the original or the updated image.</p></div><label class="toggle"><input id="showBoxes" type="checkbox" checked> Highlight changes</label></div><div class="wipe"><canvas id="wipeCanvas"></canvas><span class="before-tag">Original</span><span class="after-tag">Updated</span></div><div class="wipe-control"><span>Updated</span><input id="wipeRange" type="range" min="0" max="100" value="50" aria-label="Original image reveal percentage"><span>Original</span></div></div><div id="arenaResult" class="results" aria-live="polite">Your results will appear here.</div>
+<details><summary>Adjust sensitivity &amp; see processing steps</summary>
+<label class="threshold-label">Difference threshold <output id="thresholdV">28</output><input id="threshold" type="range" min="5" max="150" value="28" disabled></label>
+<p>A lower number reveals smaller changes, but can also pick up noise.</p>
 <div id="pipeline" class="stages"></div>
 </details>
-<div class="toolbar"><button id="export" disabled>Export result</button><button id="saveLocal" disabled>Save locally</button><button id="restoreLocal" disabled>Restore saved result</button><button id="deleteLocal" disabled>Delete saved result</button></div>
-<p id="storageStatus" aria-live="polite"></p>
+<details><summary>Saved comparison</summary><div class="toolbar"><button id="saveLocal" disabled>Save locally</button><button id="restoreLocal" disabled>Restore saved result</button><button id="deleteLocal" disabled>Delete saved result</button></div><p id="storageStatus" aria-live="polite"></p></details>
+<p class="privacy">Your images stay on your device.</p>
 </section>
-<section id="works">
-<h2>How it works</h2>
-<p class="intro">Four operations, two course groups, zero server-side image uploads. The engine uses OpenCV.js compiled to WebAssembly and Canvas.</p>
+<section id="works"><details class="course-details"><summary>How it works &amp; test results</summary>
+<h2>Who it helps</h2><p>Built for Wilmary Montiel, a CAI 2840 computer vision student, and classmates who need to inspect aligned image changes without repeatedly editing and running notebook cells. Manual inspection can miss subtle changes; this tool brings comparison and processing stages together.</p><h2>Image processing</h2>
+<p class="intro">Parallax uses OpenCV.js and WebAssembly to compare pixels, remove noise and outline changed areas.</p>
 <div class="methods">
 <article><b>01 · Pixel arithmetic / Lab 01 · A</b><p>Maximum absolute RGB difference at each pixel.</p></article>
 <article><b>02 · Gaussian filtering / Lab 08 · A</b><p>Separable 3×3 smoothing suppresses isolated noise.</p></article>
@@ -46,9 +42,9 @@
 <button disabled id="evaluate" class="primary">Run benchmark</button><div id="evalResult" aria-live="polite"></div>
 <h2>Responsible use</h2><p>The detector assumes aligned inputs; compression, motion, shadows, and tiny changes can cause errors. Synthetic shapes do not represent real-world photographs. Do not use this educational application to authenticate evidence or make medical or safety decisions. No photos are transmitted; any results you explicitly save are stored on this device.</p>
 <p>Course: CAI 2840, Labs 01, 02, 05, 08. All example art is generated by this project. No external dataset or model.</p>
-</section>
+</details></section>
 </main>
-<footer>PARALLAX · CAI 2840 · Local processing</footer>
+<footer>Parallax · Computer Vision project · CAI 2840</footer>
 <script src="opencv.js" defer></script><script src="app.js" defer></script>
 </body>
 </html>

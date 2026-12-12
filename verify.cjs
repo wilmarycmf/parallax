@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   const ctx=await browser.newContext({viewport:{width:1280,height:1000},acceptDownloads:true});
   const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.wasmStarts=0;for(const name of ['instantiate','instantiateStreaming']){const original=WebAssembly[name];if(original)WebAssembly[name]=function(...args){window.wasmStarts++;return original.apply(this,args);};}});
-  const ready=p=>p.waitForFunction(()=>window.evaluation&&document.querySelector('#runtime').textContent.includes('runtime ready'),{},{timeout:120000});
+  const ready=p=>p.waitForFunction(()=>window.evaluation&&document.querySelector('#runtime').textContent.includes('Ready to compare'),{},{timeout:120000});
   const count=p=>p.locator('#arenaResult strong').first().textContent();
   await page.goto(url);await ready(page);
   assert.ok(await page.evaluate(()=>window.wasmStarts>0),'No actual WebAssembly instantiation observed');
@@ -27,8 +27,19 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   pass('30 labeled pairs, known controls, known failures and numeric results');
   assert.ok(await page.locator('#run').isDisabled());
   await page.click('#example');assert.equal(await count(page),'1');assert.ok(await page.locator('#b').isVisible());assert.equal(await page.locator('#pipeline canvas').count(),3);
+  await page.locator('#showBoxes').uncheck();
+  const wipeEquals=target=>page.evaluate(t=>document.querySelector('#wipeCanvas').toDataURL()===document.querySelector(t).toDataURL(),target);
+  await page.locator('#wipeRange').fill('0');assert.ok(await wipeEquals('#b'));
+  await page.locator('#wipeRange').fill('100');assert.ok(await wipeEquals('#a'));
+  await page.locator('#wipeRange').fill('50');assert.ok(!await wipeEquals('#a')&&!await wipeEquals('#b'));
+  await page.locator('#wipeRange').fill('0');const rawWipe=await page.locator('#wipeCanvas').evaluate(c=>c.toDataURL());
+  await page.locator('#showBoxes').check();assert.notEqual(await page.locator('#wipeCanvas').evaluate(c=>c.toDataURL()),rawWipe);
+  await page.locator('#wipeRange').fill('50');pass('Slider endpoints, middle and highlight toggle');
+  await page.locator('header a[href="#works"]').click();assert.ok(await page.locator('#works details').evaluate(e=>e.open));
+  await page.locator('#works').screenshot({path:'benchmark-screenshot.png'});await page.locator('#works details').evaluate(e=>e.open=false);pass('How it works navigation and failure evidence');
   await page.screenshot({path:'browser-screenshot.png',fullPage:true});
   pass('Working example, preview, count and three analysis stages');
+  const requests=[];page.on('request',r=>requests.push({method:r.method(),url:r.url()}));
   // Distinct PNG inputs with a known twelve-level color difference.
   const images=await page.evaluate(()=>[false,true].map(changed=>{
    const c=document.createElement('canvas');c.width=100;c.height=100;const g=c.getContext('2d');g.fillStyle='rgb(120,120,120)';g.fillRect(0,0,100,100);
@@ -40,10 +51,12 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   await page.click('#run');assert.equal(await count(page),'0');
   await page.locator('details').first().evaluate(e=>e.open=true);
   await page.locator('#threshold').fill('5');assert.equal(await count(page),'1');
-  pass('Own image uploads plus actual threshold-sensitive detection');
+  await page.locator('#threshold').fill('28');assert.equal(await count(page),'0');await page.locator('#threshold').fill('5');assert.equal(await count(page),'1');
+  assert.ok(requests.every(r=>r.method==='GET'&&(r.url.startsWith(url)||r.url.startsWith('data:'))));
+  pass('Own image uploads, repeated threshold changes and no external or upload requests');
   const original=await page.locator('#a').evaluate(c=>c.toDataURL());
-  await page.click('#saveLocal');await page.waitForFunction(()=>document.querySelector('#storageStatus').textContent.includes('Saved locally'));
-  await page.reload();await ready(page);await page.click('#restoreLocal');
+  await page.locator('details').nth(1).evaluate(e=>e.open=true);await page.click('#saveLocal');await page.waitForFunction(()=>document.querySelector('#storageStatus').textContent.includes('Saved locally'));
+  await page.reload();await ready(page);await page.locator('details').nth(1).evaluate(e=>e.open=true);await page.click('#restoreLocal');
   await page.waitForFunction(()=>document.querySelector('#storageStatus').textContent.includes('Restored'));
   assert.equal(await page.locator('#threshold').inputValue(),'5');assert.equal(await count(page),'1');assert.equal(await page.locator('#a').evaluate(c=>c.toDataURL()),original);
   pass('IndexedDB save, reload, restore with same pixels and threshold');
@@ -51,15 +64,23 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), http=require(
   assert.equal(fs.readFileSync('test-export.png').subarray(0,8).toString('hex'),'89504e470d0a1a0a');pass('Real PNG export');
   await page.click('#deleteLocal');await page.waitForFunction(()=>document.querySelector('#storageStatus').textContent.includes('deleted'));
   await page.click('#restoreLocal');await page.waitForFunction(()=>document.querySelector('#storageStatus').textContent.includes('No saved result'));pass('Local saved-result deletion');
+  const wrong=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=101;c.height=100;return c.toDataURL().split(',')[1];});
+  await page.locator('#uploadB').setInputFiles({name:'wrong.png',mimeType:'image/png',buffer:Buffer.from(wrong,'base64')});
+  await page.waitForFunction(()=>document.querySelector('#uploadStatus').textContent.includes('sizes do not match'));assert.ok(await page.locator('#run').isDisabled());
+  await page.locator('#uploadB').setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
+  await page.waitForFunction(()=>document.querySelector('#uploadStatus').textContent.includes('Unable to read'));assert.ok(await page.locator('#run').isDisabled());pass('Dimension mismatch and invalid file handling');
+  const jpeg=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=100;return c.toDataURL('image/jpeg').split(',')[1];});
+  for(const key of ['A','B'])await page.locator('#upload'+key).setInputFiles({name:key+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(jpeg,'base64')});
+  await page.waitForFunction(()=>document.querySelector('#uploadStatus').textContent==='Both images selected.');await page.click('#run');assert.equal(await count(page),'0');pass('Identical custom JPEG controls');
   await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
   await ctx.setOffline(true);await page.reload();await ready(page);await page.click('#example');assert.equal(await count(page),'1');await ctx.setOffline(false);
   pass('Service worker offline reload and real example processing');
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
-  const mp=await mobile.newPage();await mp.goto(url);await ready(mp);
+  const mp=await mobile.newPage();mp.on('pageerror',e=>errors.push(e.message));await mp.goto(url);await ready(mp);
   assert.ok(await mp.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Horizontal overflow');
   await mp.locator('#example').tap();assert.equal(await count(mp),'1');
   await mp.screenshot({path:'browser-mobile.png',fullPage:true});await mobile.close();pass('Fresh 390px touch viewport and working example');
-  assert.deepEqual(errors,[]);pass('No uncaught desktop page errors');
+  assert.deepEqual(errors,[]);pass('No uncaught desktop or mobile page errors');
   fs.writeFileSync('verification-report.json',JSON.stringify({passed:checks,evaluation:result.totals,wasm:true},null,2));
  }finally{if(browser)await browser.close();server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

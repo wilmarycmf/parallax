@@ -36,7 +36,7 @@ function makeCase(id){let a=canvas(),b=canvas(),r=rng(id+99),type=['Color shift'
 function pixels(c){return c.getContext('2d').getImageData(0,0,c.width,c.height);}
 
 const $=id=>document.getElementById(id);
-let current={a:null,b:null},lastResult=null,ready=false;
+let current={a:null,b:null},lastResult=null,ready=false,exampleLoaded=false;
 const versions={A:0,B:0};
 function show(dest,src,regions=[]){
  dest.width=src.width;dest.height=src.height;const g=dest.getContext('2d');g.drawImage(src,0,0);g.lineWidth=4;g.strokeStyle='#57b8ff';
@@ -55,7 +55,7 @@ function setPreview(key,source){
  if(source)show(c,source);
 }
 function clearResult(message){
- lastResult=null;$('pipeline').replaceChildren();$('arenaResult').textContent=message;
+ lastResult=null;$('visualTools').hidden=true;$('pipeline').replaceChildren();$('arenaResult').textContent=message;
  $('export').disabled=true;$('saveLocal').disabled=true;
 }
 function syncInputs(){
@@ -63,39 +63,51 @@ function syncInputs(){
  const both=current.a&&current.b;
  const identical=both&&current.a.sourceWidth===current.b.sourceWidth&&current.a.sourceHeight===current.b.sourceHeight;
  $('run').disabled=!ready||!identical;
- clearResult(!both?'Choose both images, or load the working example.':!identical?'Choose images with identical original dimensions.':'Images ready. Select Detect differences.');
+ clearResult(!both?'Choose two images to get started.':!identical?'Choose images with identical original dimensions.':'Images ready. Select Compare images.');
 }
 function resetUploads(){versions.A++;versions.B++;$('uploadA').value=$('uploadB').value='';}
 function loadExample(index=0){
  resetUploads();const c=makeCase(index);for(const image of [c.a,c.b]){image.sourceWidth=image.width;image.sourceHeight=image.height;}
- current={a:c.a,b:c.b};$('uploadStatus').textContent='Synthetic example loaded.';syncInputs();
+ current={a:c.a,b:c.b};exampleLoaded=true;$('uploadStatus').textContent='Example loaded.';syncInputs();
 }
 async function load(file){
  if(!file)throw Error('Choose an image file.');
- const decoded=await createImageBitmap(file);
+ let decoded;try{decoded=await createImageBitmap(file);}catch{throw Error('Unable to read this image. Choose a valid PNG, JPEG or supported image file.');}
  try {
   const w=decoded.width,h=decoded.height,scale=Math.min(1,800/Math.max(w,h)),c=canvas(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
   c.sourceWidth=w;c.sourceHeight=h;c.getContext('2d').drawImage(decoded,0,0,c.width,c.height);return c;
  }finally{decoded.close();}
 }
 for(const key of ['A','B'])$('upload'+key).onchange=async e=>{
- const version=++versions[key],k=key.toLowerCase();current[k]=null;syncInputs();
- try{const c=await load(e.target.files[0]);if(version!==versions[key])return;current[k]=c;syncInputs();$('uploadStatus').textContent=(current.a&&current.b)?'Both images selected.':'Choose the other image.';}
+ const version=++versions[key],k=key.toLowerCase();if(exampleLoaded){current={a:null,b:null};exampleLoaded=false;}current[k]=null;$('uploadStatus').textContent='Loading image…';syncInputs();
+ try{const c=await load(e.target.files[0]);if(version!==versions[key])return;current[k]=c;syncInputs();$('uploadStatus').textContent=(current.a&&current.b)?($('run').disabled?'Image sizes do not match. Choose images with identical dimensions.':'Both images selected.'):'Choose the other image.';}
  catch(err){if(version===versions[key])$('uploadStatus').textContent=err.message||'Unable to read image.';}
 };
 function detect(){
  if($('run').disabled)return;
  try {
   const r=analyze(pixels(current.a),pixels(current.b),{threshold:Number($('threshold').value)});
-  show($('b'),current.b,r.regions);lastResult=r;
-  $('arenaResult').innerHTML=metric('Detected regions',r.regions.length)+metric('Compute time',r.ms.toFixed(1)+' ms')+`<p class="result-explanation">${r.regions.length?'Blue boxes show candidate areas that changed.':'No regions met the selected threshold. Small or subtle changes may still be present.'}</p>`;
+  lastResult=r;show($('b'),current.b,$('showBoxes').checked?r.regions:[]);$('visualTools').hidden=false;renderWipe();
+  $('arenaResult').innerHTML=metric('Changed areas',r.regions.length)+metric('Processing time',r.ms.toFixed(1)+' ms')+`<p class="result-explanation">${r.regions.length?'Blue outlines show where the images differ.':'No regions met the selected threshold. Small or subtle changes may still be present.'}</p>`;
   stages($('pipeline'),r);$('export').disabled=$('saveLocal').disabled=false;
  }catch(e){clearResult(e.message);}
 }
+function renderWipe(){
+ if(!lastResult)return;
+ const c=$('wipeCanvas'),w=current.a.width,h=current.a.height;c.width=w;c.height=h;
+ const g=c.getContext('2d'),x=Math.round(w*Number($('wipeRange').value)/100);
+ g.drawImage(current.b,0,0);
+ document.querySelector('.before-tag').hidden=x===0;document.querySelector('.after-tag').hidden=x===w;
+ if($('showBoxes').checked){g.strokeStyle='#1689c9';g.lineWidth=3;for(const r of lastResult.regions){g.strokeRect(r.x-1,r.y-1,r.w+2,r.h+2);}}
+ g.save();g.beginPath();g.rect(0,0,x,h);g.clip();g.drawImage(current.a,0,0);g.restore();
+ if(x>0&&x<w){g.strokeStyle='#ffffff';g.lineWidth=3;g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke();g.fillStyle='#ffffff';g.strokeStyle='#18212a';g.lineWidth=1;g.beginPath();g.arc(x,h/2,12,0,Math.PI*2);g.fill();g.stroke();g.fillStyle='#18212a';g.font='12px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('↔',x,h/2);}
+}
+$('wipeRange').oninput=renderWipe;
+$('showBoxes').onchange=()=>{if(lastResult){show($('b'),current.b,$('showBoxes').checked?lastResult.regions:[]);renderWipe();}};
 $('run').onclick=detect;
 $('example').onclick=()=>{loadExample();detect();};
 $('threshold').oninput=()=>{$('thresholdV').textContent=$('threshold').value;if(lastResult)detect();};
-$('export').onclick=()=>{if(!lastResult)return;const a=document.createElement('a');a.download='parallax-result.png';a.href=$('b').toDataURL('image/png');a.click();};
+$('export').onclick=()=>{if(!lastResult)return;const a=document.createElement('a');a.download='parallax-result.png';const out=canvas(current.b.width,current.b.height);show(out,current.b,lastResult.regions);a.href=out.toDataURL('image/png');a.click();};
 function resultDB(mode,action){
  return new Promise((resolve,reject)=>{
   const q=indexedDB.open('parallax-results',1);q.onupgradeneeded=()=>q.result.createObjectStore('results');q.onerror=()=>reject(q.error);
@@ -113,10 +125,10 @@ $('saveLocal').onclick=()=>localAction(async()=>{
 $('restoreLocal').onclick=()=>localAction(async()=>{
  const item=await resultDB('readonly',s=>s.get('latest'));if(!item){$('storageStatus').textContent='No saved result.';return;}
  const decode=async url=>load(await(await fetch(url)).blob()),a=await decode(item.a),b=await decode(item.b);
- resetUploads();current={a,b};$('threshold').value=item.threshold;$('thresholdV').textContent=item.threshold;$('uploadStatus').textContent='Saved images restored.';syncInputs();detect();$('storageStatus').textContent='Restored and analyzed locally.';
+ resetUploads();current={a,b};exampleLoaded=false;$('threshold').value=item.threshold;$('thresholdV').textContent=item.threshold;$('uploadStatus').textContent='Saved images restored.';syncInputs();detect();$('storageStatus').textContent='Restored and analyzed locally.';
 });
 $('deleteLocal').onclick=()=>localAction(async()=>{await resultDB('readwrite',s=>s.delete('latest'));$('storageStatus').textContent='Saved result deleted.';});
-function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Observed failure cases</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===4),failures.find(f=>f.c.id===23),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);pair.append(a,b);let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.id===4?'The eight-level RGB shift is below the default threshold.':c.type==='Position shift'?'A translated shape produces separate changed edges or a poorly overlapping bounding box.':c.type==='Degraded image'?'Image degradation creates pixel changes unrelated to the intended anomaly.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
+function benchmark(){let rows=[],failures=[];for(let i=0;i<30;i++){let c=makeCase(i),r=analyze(pixels(c.a),pixels(c.b)),s=score(r.regions,c.truth);rows.push({id:i+1,type:c.type,expected:c.truth.length,detected:r.regions.length,...s,ms:r.ms,truth:c.truth,regions:r.regions});if(!s.exact)failures.push({c,r,s});}let totals=rows.reduce((a,r)=>({tp:a.tp+r.tp,fp:a.fp+r.fp,fn:a.fn+r.fn,exact:a.exact+Number(r.exact)}),{tp:0,fp:0,fn:0,exact:0});totals.meanMs=rows.reduce((sum,r)=>sum+r.ms,0)/rows.length;let {tp,fp,fn,exact}=totals;let result=$('evalResult');result.innerHTML=`<div class="results">${metric('Exact pairs',`${exact}/30 (${(100*exact/30).toFixed(1)}%)`)}${metric('Precision',(100*tp/(tp+fp||1)).toFixed(1)+'%')}${metric('Recall',(100*tp/(tp+fn||1)).toFixed(1)+'%')}</div><p>${tp} true detections · ${fp} false alarms · ${fn} missed changes · Mean algorithm time: ${totals.meanMs.toFixed(2)} ms (excludes startup and rendering)</p><details><summary>All 30 test cases</summary><table><thead><tr><th>Case</th><th>Type</th><th>Expected</th><th>Detected</th><th>Exact</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.id}</td><td>${r.type}</td><td>${r.expected}</td><td>${r.detected}</td><td>${r.exact?'Yes':'No'}</td></tr>`).join('')}</tbody></table></details><h2>Observed failure cases</h2>`;for(let {c,r,s} of [...new Set([failures.find(f=>f.c.id===4),failures.find(f=>f.c.id===23),...failures].filter(Boolean))].slice(0,2)){let block=document.createElement('article');block.className='failure';let h=document.createElement('h3');h.textContent=`Case ${c.id+1}: ${c.type}`;let pair=document.createElement('div');pair.className='pair';let a=canvas(),b=canvas();show(a,c.a);show(b,c.b,r.regions);for(const [image,label] of [[a,'Original'],[b,'Updated / detected regions']]){const fig=document.createElement('figure'),caption=document.createElement('figcaption');caption.textContent=label;fig.append(caption,image);pair.append(fig);}let p=document.createElement('p');p.textContent=`Expected ${c.truth.length}; detected ${r.regions.length}. ${c.id===4?'The eight-level RGB shift is below the default threshold.':c.type==='Position shift'?'A translated shape produces separate changed edges or a poorly overlapping bounding box.':c.type==='Degraded image'?'Image degradation creates pixel changes unrelated to the intended anomaly.':'The predicted region did not match the expected region at the required overlap.'}`;block.append(h,pair,p);result.append(block);}window.evaluation={runtime:'OpenCV.js 4.10.0 / WebAssembly',parameters:{threshold:28,minArea:18,gaussianKernel:[3,3],iou:.3},rows,totals};return window.evaluation;}
 
 async function startApp(){
  const status=$('runtime');
@@ -134,7 +146,7 @@ async function startApp(){
   const probe=new CV.Mat();probe.delete();
   const example=makeCase(0),checked=analyze(pixels(example.a),pixels(example.b));
   if(!checked.regions.length)throw Error('OpenCV smoke test did not detect a known change.');
-  ready=true;status.textContent='OpenCV.js · WebAssembly runtime ready';
+  ready=true;status.textContent='Ready to compare';
   for(const el of document.querySelectorAll('button,input'))el.disabled=false;
   $('evaluate').onclick=benchmark;syncInputs();benchmark();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(e=>console.warn(e));
@@ -143,4 +155,5 @@ async function startApp(){
   status.textContent='Unable to start OpenCV: '+e.message+' Reload after checking the library installation.';console.error(e);
  }
 }
+document.querySelector('header a[href="#works"]').addEventListener('click',()=>document.querySelector('#works details').open=true);
 window.addEventListener('DOMContentLoaded',startApp);
